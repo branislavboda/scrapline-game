@@ -19,17 +19,20 @@ decisions* so a fresh session can continue without re-deriving anything.
   30–50 real players** per **`docs/RELEASE.md`** (itch steps + page copy + checklist already written). Only
   after that data should multiplayer / Steam / more content be considered.
 - **Optional graphics ceiling** if asked: a WebGL HDR pipeline (chromatic aberration, FXAA, tighter bloom).
-- **Git workflow (user preference, in memory):** new work goes on a feature branch → push → PR against
-  `main`, never commit straight to / fast-forward `main`. `gh` is **not installed** and couldn't be
-  auto-installed (sandbox blocks external binaries; `gh auth login` is interactive) — open PRs via the
-  browser compare URL `https://github.com/branislavboda/scrapline-game/compare/main...<branch>`.
-- **Preview gotcha (bit every session):** the sandbox can't read `~/Desktop`, so to preview you must copy
-  `index.html` to the session scratchpad + point `.claude/launch.json` there — then **`git checkout --
-  .claude/launch.json` to restore the portable `server.py` path BEFORE committing** (it's tracked; keep the
-  commit clean).
+- **Git workflow (user preference):** new work goes on a feature branch → push → PR against `main`,
+  never commit straight to / fast-forward `main`. `gh` **is installed** at `~/.local/bin/gh` (v2.101.0),
+  put on PATH by `~/.zshrc`/`~/.zprofile` — a non-login shell does not source those, so a tool shell may
+  report it missing; use the full path or source the profile. `gh auth login` is **interactive**, so
+  until it is authenticated open PRs via the browser compare URL
+  `https://github.com/branislavboda/scrapline-game/compare/main...<branch>`.
+- **Preview gotcha (only under TCC-protected dirs):** the sandbox can't read `~/Desktop`/`~/Documents`.
+  If the repo lives there, copy `index.html` to the session scratchpad + point `.claude/launch.json`
+  there — then **`git checkout -- .claude/launch.json` to restore the portable `server.py` path BEFORE
+  committing** (it's tracked; keep the commit clean). From an unprotected path (the repo currently lives
+  at `~/projekty/Scrapline`) `preview_start` works directly against the repo — no copy, no repoint.
 
 ## What it is
-A polished single-file HTML5 Canvas RTS: `scrapline/index.html` (~1,490 lines, content-only — no
+A polished single-file HTML5 Canvas RTS: `index.html` (~1,550 lines, content-only — no
 doctype/html/head/body — so it doubles as a Claude Artifact). One global `G` (a `Game`, created only
 in `startGame`) owns the whole sim. No build, no modules, no external requests.
 
@@ -41,18 +44,20 @@ match arc + game-feel/graphics polish (all now done). *(Note: veterancy WAS adde
 an earlier version of this doc said it was rejected; that's stale.)*
 
 ## Source of truth & delivery
-- **On-disk `scrapline/index.html` is authoritative.** Always edit + verify that.
+- **On-disk `index.html` is authoritative.** Always edit + verify that.
 - Hosted Artifact (default-private): https://claude.ai/code/artifact/7eb08a68-f7dc-4441-afeb-f817151ec918
   — **likely STALE.** The publish/Artifact tool was unavailable for the last several builds (restart
   fix, upgrade queue, roster/counters/tech, siege/scavenger/nodes never got republished). Re-publish
   to that same link when the tool is available again.
 
 ## How to run / verify (see CLAUDE.md for full detail)
-- Human run: `python3 scrapline/server.py` → http://localhost:4180 (or open index.html).
-- Claude preview MCP: the sandbox **can't read `~/Desktop`** (macOS TCC) and `python3 -m http.server`
-  fails (os.getcwd blocked). Workaround: copy `index.html` into the session **scratchpad** dir and
-  serve with a `__file__`-based `server.py`; point `.claude/launch.json`'s `scrapline` entry there.
-  **That scratchpad path is session-specific — recreate the copy + repoint it each session.**
+- Human run: `python3 server.py` → http://localhost:4180 (or open index.html).
+- Claude preview MCP: `preview_start` reads `.claude/launch.json` and works directly against the repo
+  from an unprotected path. **Only** if the repo sits under `~/Desktop`/`~/Documents` (macOS TCC) does
+  the sandbox fail to read it (and `python3 -m http.server` fails there too, `os.getcwd` blocked); then
+  copy `index.html` into the session **scratchpad** and point `.claude/launch.json`'s `scrapline` entry
+  there — that path is session-specific, so recreate it each session and restore the tracked file before
+  committing.
 - Verify loop: `preview_start` → reload → `preview_console_logs level=error` (must be empty) →
   deterministic `preview_eval` sims (`G=new Game(diff)`; loop `G.update(1/60)`; assert invariants) →
   `preview_screenshot` desktop + `preview_resize` mobile. Viewport sometimes loads 0–1px → `resize()` first.
@@ -179,7 +184,9 @@ an earlier version of this doc said it was rejected; that's stale.)*
   currently crowds the bottom bar on phones).
 - #13 Cross-browser pass + (optional) Python concat build to keep single-file + a documented smoke test.
 
-Approved plan with fuller detail: `~/.claude/plans/make-these-suggestions-into-wiggly-kettle.md`.
+Approved plan with fuller detail: **`docs/PLAN.md`** (in-repo). *(An older copy lived at
+`~/.claude/plans/make-these-suggestions-into-wiggly-kettle.md`, outside the repo — not portable, and
+not present on the current machine.)*
 
 ## Watch-outs when editing combat
 - **`instanceof CombatUnit` vs `instanceof Tank`**: tank *upgrades* (`applyAllUpg`/`buyUpgrade`) are

@@ -1,7 +1,7 @@
 # SCRAPLINE — Production-Readiness Plan
 
 ## Context
-`scrapline/index.html` is a complete, fun single-file HTML5 Canvas RTS, but it's been validated only by headless simulation, not by real players on real devices. The goal of this work is to close the gap from "impressive prototype" to "something you can hand to a stranger (on a phone) and it just works, looks intentional, and holds up." The user selected a near-full productionization pass and added "fix security and performance issues." Two-device multiplayer is **deferred** — the published Claude Artifact runs under a strict CSP that blocks all networking, so MP needs a self-hosted server + RTS netcode (a separate project). For now the home screen gets a clearly-marked, disabled "2-Player (coming soon)" slot so the menu is MP-ready.
+`index.html` is a complete, fun single-file HTML5 Canvas RTS, but it's been validated only by headless simulation, not by real players on real devices. The goal of this work is to close the gap from "impressive prototype" to "something you can hand to a stranger (on a phone) and it just works, looks intentional, and holds up." The user selected a near-full productionization pass and added "fix security and performance issues." Two-device multiplayer is **deferred** — the published Claude Artifact runs under a strict CSP that blocks all networking, so MP needs a self-hosted server + RTS netcode (a separate project). For now the home screen gets a clearly-marked, disabled "2-Player (coming soon)" slot so the menu is MP-ready.
 
 Distribution constraint that shapes everything: the game ships as **one self-contained file** (no external requests) so it can be published as an Artifact. All work must preserve that.
 
@@ -9,7 +9,7 @@ Distribution constraint that shapes everything: the game ships as **one self-con
 **Build:** Home screen + onboarding · Responsive HUD · Pause + autosave · Touch/mobile · Performance pass · Difficulty levels · Audio mute/volume · Match-feel polish (rally/cancel-queue/control-groups) · End-of-match stats · Share meta tags · Cross-browser + code-split · **Security + performance hardening** (custom).
 **Defer:** Online 2-device MP (menu slot only). **Skip:** Colorblind palette (not selected).
 
-All edits are in `scrapline/index.html` unless noted. After each milestone: copy to the scratchpad server dir, reload the preview, check console for errors, run a deterministic sim, screenshot, then re-publish the Artifact (same URL).
+All edits are in `index.html` unless noted. After each milestone: copy to the scratchpad server dir, reload the preview, check console for errors, run a deterministic sim, screenshot, then re-publish the Artifact (same URL).
 
 ---
 
@@ -46,7 +46,7 @@ Today `G = new Game()` runs at load and `loop()` always calls `G.update`. Introd
 ## Workstream G — Security hardening (custom request)
 - Add a strict **CSP `<meta http-equiv>`** to the standalone file: `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'` — the game is fully self-contained, so this blocks any injected external load/exfiltration. (The Artifact enforces its own CSP; this hardens the self-hosted copy.)
 - Audit all dynamic DOM writes use `textContent` (they do today) — keep it that way; no `innerHTML` with dynamic data.
-- Guarded save-load (see D). `scrapline/server.py` already binds `127.0.0.1` (not exposed); add a short comment noting it's a localhost dev server only.
+- Guarded save-load (see D). `server.py` already binds `127.0.0.1` (not exposed); add a short comment noting it's a localhost dev server only.
 
 ## Workstream H — Performance pass (custom request + selected)
 Concrete hot paths confirmed in code:
@@ -68,8 +68,8 @@ Concrete hot paths confirmed in code:
 
 ## Workstream K — Cross-browser + code organization + smoke test
 - Cross-browser audit: `webkitAudioContext` already handled; verify Pointer Events, `Uint8Array`/base64 save, `KeyboardEvent` handling on Safari/Firefox. Fix any gaps.
-- **Code split vs single-file tension**: keep single-file distribution. Recommended: split source into `scrapline/src/*.js` and add a **Python concat build** (`scrapline/build.py`, no Node dependency available in this env) that inlines them into `index.html` between markers. This gives module-level maintainability while preserving the one-file Artifact.
-- **Smoke test**: formalize the deterministic preview sim as `scrapline/smoke.md` (a documented `preview_eval` routine: fresh game, run N frames headless, assert no error + invariants like `over` only on CC death, save→reload round-trip equality). Run it as the regression check after each milestone.
+- **Code split vs single-file tension**: keep single-file distribution. Recommended: split source into `src/*.js` and add a **Python concat build** (`build.py` — Python keeps the build dependency-free; Node v24 is available on the dev machine but is deliberately not required) that inlines them into `index.html` between markers. This gives module-level maintainability while preserving the one-file Artifact.
+- **Smoke test**: formalize the deterministic preview sim as `smoke.md` (a documented `preview_eval` routine: fresh game, run N frames headless, assert no error + invariants like `over` only on CC death, save→reload round-trip equality). Run it as the regression check after each milestone.
 
 ---
 

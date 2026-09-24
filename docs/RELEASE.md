@@ -1,6 +1,6 @@
 # SCRAPLINE — v1.0 web release guide
 
-The whole game is the single file `scrapline/index.html`. It is content-only (no
+The whole game is the single file `index.html`. It is content-only (no
 `<!doctype>/<html>/<head>/<body>`), but browsers render it standalone fine — the `<head>` tags at
 the top (charset, viewport, CSP, title, favicon, OG) get hoisted automatically. **No build step.**
 

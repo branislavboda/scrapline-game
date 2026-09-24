@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 **SCRAPLINE** — a polished single-file HTML5 Canvas RTS with a persistent-debris twist. The entire game
-is `index.html` (~1,015 lines: `<style>` → DOM HUD → one `<script>`). No build, no modules, no
+is `index.html` (~1,550 lines: `<style>` → DOM HUD → one `<script>`). No build, no modules, no
 dependencies, no external requests (audio is synthesized via Web Audio; all art is Canvas vector). The
 file is intentionally **content-only** (no `<!doctype>/<html>/<head>/<body>`) so it can also be published
 as a Claude Artifact.
