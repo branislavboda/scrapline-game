@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 **SCRAPLINE** — a polished single-file HTML5 Canvas RTS with a persistent-debris twist. The entire game
-is `index.html` (~1,015 lines: `<style>` → DOM HUD → one `<script>`). No build, no modules, no
+is `index.html` (~1,800 lines: `<style>` → DOM HUD → one `<script>`). No build, no modules, no
 dependencies, no external requests (audio is synthesized via Web Audio; all art is Canvas vector). The
 file is intentionally **content-only** (no `<!doctype>/<html>/<head>/<body>`) so it can also be published
 as a Claude Artifact.
@@ -51,25 +51,47 @@ No build step, test suite, or linter.
   node richness/count, AI difficulty preset + count + aggression/economy overrides, supply-cap base, start
   army, fog on/off, base placement. `Game`, `AI`, `loop()` and `popCap()` all read it. Game speed is a `dt`
   multiplier in `loop()` (raw frame delta stays clamped at 0.04; camera uses the unscaled delta).
-- **Two coordinate spaces.** World pixels vs screen pixels. `WORLD_W/H` are **`let`, sized per-match** in the
+- **Two coordinate spaces + zoom.** World pixels vs screen pixels. `cam.z` is the zoom (screen px per world px;
+  wheel / `+` / `-`, eased from `cam.zt` in `updateCam`), `VW/VH` is the visible world size — use those, never
+  `W/H`, for anything in world space. Move the camera with `lookAt(x,y)`. `WORLD_W/H` are **`let`, sized per-match** in the
   `Game` ctor by team count (3400×2200 / 4200×2800 / 5000×3300 — kept tight so attacks arrive in ~30 s, not
-  the old ~95 s on a 6000-wide map). `render()` translates by `-cam.x,-cam.y` (+shake); minimap, fog overlay,
+  the old ~95 s on a 6000-wide map). `render()` scales by `cam.z` then translates by `-cam.x,-cam.y` (+shake); minimap, fog overlay,
   and DOM HUD are screen-space. `s2w()` converts mouse→world; handlers bail unless `appState==='playing'`.
-  `layoutMap({numTeams,nodeCount,placementStyle,richness})` places CCs on an ellipse ring + scatters nodes
-  (margin + node offsets are proportional to map size).
-- **Pathfinding & debris.** `Grid` (CELL=42) runs 8-dir A*; obstacles are reference-counted
-  (`block`/`unblock` keep a per-cell count) because wreckage and settled debris both block and may share a
-  cell. **Debris blocks paths**; scavengers auto-clear the nearest clutter to keep lanes open. The
+  `layoutMap({numTeams,nodeCount,placementStyle,richness})` places CCs on an ellipse ring + nodes in whole rings
+  (one or two per team, so no side is closer to a spare one — the node count is therefore rounded up).
+- **Terrain.** `carveTerrain()` fills `grid.solid` from `CFG.terrain` (`canyon`/`fortress`/`ruins`/`open`/`random`).
+  Styles are predicates in *folded* coordinates, so every team gets a mirrored copy of the same ground; it then
+  removes 1-cell slots, guarantees a 2-cell lane to every base/node/relay and seals unreachable pockets. After
+  editing `solid`, call `grid.seal()`. Terrain is **cover**: direct fire needs `grid.sight()`, artillery lobs over.
+  `buildTerrainArt()` traces the outline once per match (Path2D).
+- **Pathfinding & wrecks.** `Grid` (CELL=42) runs 8-dir A* (binary heap, typed arrays) + string-pulling. Two layers:
+  `solid` (never passable) and `cnt` (reference-counted wreck hulls — `block`/`unblock` — passable at `WRECK_COST`).
+  So a plugged lane causes a detour but **never a dead end**: armies shoot through (`hullAhead` → `hitWreck`, most
+  salvage lost), workers squeeze past at 0.4× speed, scavengers clear for full value. Each `Wreckage` claims its own
+  cell and slides sideways off occupied ones. Loose `Debris` is loot only and does **not** block. The
   scavenger's per-frame auto-repath is throttled (`repathCd`) with work-range hysteresis (`_working`) + a
   give-up timer to stop it spinning/sticking — don't "simplify" them away.
 - **Attack-move combat feel.** `CombatUnit.update` **stops to fight** any target in range (`eng`) instead of
-  drifting past — armies actually clash. Right-click enemy = focus it; right-click ground = attack-move; AI
+  drifting past — armies actually clash. Right-click enemy = focus it; right-click ground = attack-move, or a
+  **retreat** if already engaged (`orderMove` → `breakOff`: keeps driving, fires at half rate); groups get their own
+  slots from `formation()`; orders also work on the minimap. AI
   waves attack-move through defenders (not tunnel-vision the CC). Select a player CC + right-click = **rally**
   (`cc.rally`; `spawn()` sends new units there).
 - **Active abilities (player, parts-fueled).** `ABILITIES` table + `G.abilityCd`/`G.effects`/`G.aiming`
-  (mirrors the `placing` arm→click-target flow). **Barrage** (AoE strike, bonus vs buildings), **Repair Field**
+  (mirrors the `placing` arm→click-target flow). **Barrage** (AoE strike, bonus vs buildings but 0.15× vs a CC, and
+  `needsVision` — both exist because blind-barraging the CC used to win every match), **Repair Field**
   (instant heal in radius), **Recon Scan** (fog reveal via a `ping` effect read in `updateFog`). Hotkeys Q/W/E,
   HUD `#abilities` cluster with cooldown veil; `updateEffects(dt)` ticks timed effects. A key late-game parts sink.
+- **Weapons.** One `Shell` class, four `kind`s: `rail` (tank, beam trail), `bolt` (raider), `pulse` (turret) home in;
+  `lob` (artillery) flies to the *spot* its target stood on and draws an impact marker. Hits are swept (fast rounds).
+- **Control groups & alerts.** Group membership is `u.grp` on the unit (`setGroup`/`pickGroup`); digits are read from
+  `e.code` because Slovak/French layouts have no plain digits on that row — keep the digit branch *before* the zoom
+  keys. `G.alert(kind,…)` = throttled banner + minimap ping + sound; Space → `jumpAlert()`. Battle sounds go through
+  `Audio2.near(x,y)` (distance + fog attenuation).
+- **Fog.** `fog` (FOG=42) is the logic grid, refreshed at 10 Hz via `reveal()`; `drawFog` draws an eased, blurred copy.
+  Effects must check `inSight()` so they don't leak fights through explored fog.
+- **Ending.** `endGame()` starts a `FINALE_T` slow-motion finale (`updateFinale`), then `showResult()` sets `over`.
+  Results are `player-win` / `player-lose` / `draw` (all remaining CCs collapse in the same tick).
 - **Combat roster & hard counters.** `CombatUnit` (shared acquire/aim/fire) → `Tank` (armored line),
   `Raider` (fast, light), `Artillery` (siege, `splash`). Counters come from `e.cls`
   (`light`/`armored`/`siege`/`building`) × an attacker `bonusVs` multiplier applied in `G.damage` → the
@@ -95,7 +117,7 @@ No build step, test suite, or linter.
   Turret/Silo **+15**; parts gate the tech army. Parts are earned by scavengers clearing clutter
   (`clearClutter`). A capturable center **Relay** (`G.relays`, `updateRelays`) grants the uncontested holder
   a scrap+parts income trickle + vision — it's the decisive map-control objective. A **"scrapline collapse"**
-  (`SUDDEN_T=240`) decays all CCs after 4 min so no match stalemates.
+  (`SUDDEN_T=420`) decays all CCs after 7 min so no match stalemates; the relay holder's CC decays at 0.4×.
 - **Timed production differs by team.** Player builds/upgrades go through queues: `G.queue` (units, with
   per-type build times + the parts-fueled `G.boost` overclock) and `G.upgQueue.player` (tank-upgrade
   research, escalating cost via `upgCommitted`). **The AIs do NOT use the player queue** — each spawns
@@ -106,6 +128,11 @@ No build step, test suite, or linter.
   (`#smenu`) shows only while a player CC is selected.
 
 ## Gotchas (keep these guards)
+
+- **No `ctx.filter`.** Safari doesn't implement it and ignores it silently (so `try/catch` never fires). `postFX()`
+  gets its bright-pass from `multiply` and its blur from a mip chain; keep it that way.
+- **Particles only age in `render()`-driven frames**, and `loop()` clamps the frame delta to `[0, 0.04]`. A test that
+  steps `G.update()` in a tight loop will show every accumulated particle at once — that's the test, not a bug.
 
 - **Accidental "restart mid-game" via focused overlay buttons (this bit twice).** Overlays hide with
   `opacity:0`, not `display:none`, so their buttons keep keyboard focus and a stray Space/Enter re-fires
@@ -122,13 +149,15 @@ No build step, test suite, or linter.
   CSP and the self-host CSP.
 - **Balance & pacing are sim-tuned, not human-playtested.** A headless AI-vs-AI harness (attach an `AI` to
   the `'player'` slot, loop `G.update` to resolution) drove the current numbers (CC 520 HP, turret dmg 11,
-  relay income 16/5, sudden-death at 240 s; a **game-feel pass** then shrank the map + sped units ~30% +
+  relay income 16/5, sudden-death then at 240 s; a **game-feel pass** then shrank the map + sped units ~30% +
   default speed 1.25 + attack-move so combat actually clashes). Outcome: no more permanent stalemates, 1v1
   resolves via real combat (~200 s), hard 1v1 ~104 s, difficulty gradient intact. Still tune *feel* with the
-  user — the harness is symmetric AI-vs-AI, the worst case, not real human play.
+  user — the harness is symmetric AI-vs-AI, the worst case, not real human play. After the Dec 2026
+  battlefield pass, 192 mirrored 1v1s on normal split 99/93 left/right, medians 201–229 s per terrain, 4 reached
+  the collapse.
 
 ## Status & roadmap
 `HANDOFF.md` is the living status doc: what's done and the pending roadmap. **Done:** the Match Setup screen
 + N-team FFA (#24), the 5-item gameplay-analysis pass (feel/veterancy, construction time, parts economy +
-turret upgrades, FFA smarts + Relay), and a sim-tested balance pass. Next candidates: #18 smarter AI macro
-(pairs with FFA), #16/#17 objectives & abilities.
+turret upgrades, FFA smarts + Relay), a sim-tested balance pass, #16–#19, and the Dec 2026 battlefield pass
+(terrain, visuals, controls). Next: a human playtest, then the soft launch in `docs/RELEASE.md`.

@@ -4,32 +4,51 @@ Read this together with the repo-wide **`/CLAUDE.md`** (its "SCRAPLINE architect
 preview & verification" sections are the technical map). This file is the *status + roadmap +
 decisions* so a fresh session can continue without re-deriving anything.
 
-## ⭐ START HERE — current status (Aug 2026)
-- **Where the code lives:** all work is merged into **`main`** (branch `abilities-and-game-feel` was
-  merged + deleted). `main` = the current game. Repo: `github.com/branislavboda/scrapline-game`.
+## ⭐ START HERE — current status (Dec 2026)
+- **Where the code lives:** the August v1.0 is on **`main`**; the **battlefield pass** (next section) is on branch
+  **`battlefield-pass`**, one commit per stage, and still needs a PR. Repo: `github.com/branislavboda/scrapline-game`.
 - **What's done:** the game is **v1.0 content-complete for a free desktop-web release** — Match Setup
   screen + N-team FFA, active abilities (Q/W/E), a sim-tuned balance pass (no stalemates), a StarCraft-style
   game-feel pass (tight map/speed, attack-move, rally), first-run onboarding, procedural music, juice, and a
   full **neon-holo graphics pass** (bloom + holo floor + color grade + shadows + redrawn unit/building
   silhouettes incl. a railgun tank). All verified console-error-free. **Also merged since:** #18 smarter
   AI macro (`c8e01e4`) + #19 run-variety modifiers (`eec8bf3`) — the whole depth set (#16–#19) is now in
-  `main` — plus a launch-hardening audit (Safari + adversarial bug-hunt) that found **no bugs** (details below).
+  `main` — plus a launch-hardening audit (its "no bugs" verdict turned out to be too optimistic, see below).
 - **THE open question is demand, not features** (see the pre-mortem lower down). **#1 next step:** the user
   does the cross-browser check (Chrome/Firefox/**Safari** — needs their machine) and a **soft-launch to
   30–50 real players** per **`docs/RELEASE.md`** (itch steps + page copy + checklist already written). Only
   after that data should multiplayer / Steam / more content be considered.
 - **Optional graphics ceiling** if asked: a WebGL HDR pipeline (chromatic aberration, FXAA, tighter bloom).
-- **Git workflow (user preference, in memory):** new work goes on a feature branch → push → PR against
-  `main`, never commit straight to / fast-forward `main`. `gh` is **not installed** and couldn't be
-  auto-installed (sandbox blocks external binaries; `gh auth login` is interactive) — open PRs via the
-  browser compare URL `https://github.com/branislavboda/scrapline-game/compare/main...<branch>`.
-- **Preview gotcha (bit every session):** the sandbox can't read `~/Desktop`, so to preview you must copy
-  `index.html` to the session scratchpad + point `.claude/launch.json` there — then **`git checkout --
-  .claude/launch.json` to restore the portable `server.py` path BEFORE committing** (it's tracked; keep the
-  commit clean).
+- **Git workflow (user preference):** new work goes on a feature branch → push → PR against `main`,
+  never commit straight to / fast-forward `main`. `gh` **is installed** at `~/.local/bin/gh` (v2.101.0),
+  put on PATH by `~/.zshrc`/`~/.zprofile` — a non-login shell does not source those, so a tool shell may
+  report it missing; use the full path or source the profile. `gh auth login` is **interactive**, so
+  until it is authenticated open PRs via the browser compare URL
+  `https://github.com/branislavboda/scrapline-game/compare/main...<branch>`.
+- **Preview gotcha (only under TCC-protected dirs):** the sandbox can't read `~/Desktop`/`~/Documents`.
+  If the repo lives there, copy `index.html` to the session scratchpad + point `.claude/launch.json`
+  there — then **`git checkout -- .claude/launch.json` to restore the portable `server.py` path BEFORE
+  committing** (it's tracked; keep the commit clean). From an unprotected path (the repo currently lives
+  at `~/projekty/Scrapline`) `preview_start` works directly against the repo — no copy, no repoint.
+
+## Battlefield pass (Dec 2026 — branch `battlefield-pass`)
+Triggered by "what would you improve in graphics, visuals and gameplay?". Every item below was measured or reproduced
+first, then fixed and re-tested (headless sims + browser + real WebKit).
+- **Fixes:** a unit in range of an enemy ignored move orders (retreat was impossible); Barrage could be cast blind and
+  won 12/12 matches with no army; a tied collapse reported both a win and a loss; the camera kept drifting after the
+  pointer left the page; victory froze the scene; Cmd/Ctrl+R built a Raider.
+- **Terrain:** procedural mirrored maps with chokepoints, cover, and wrecks that plug lanes. Before, wrecks lengthened
+  the base-to-base route by 5 % on average; now the armies' best lane moves elsewhere at some point in 63–75 % of 1v1
+  matches on the new maps (32 matches each; 0 % on Open).
+- **Visuals:** smooth fog, four distinct weapons, zoom, floor and terrain detail, Safari-safe bloom. WebKit frame cost at
+  2880×1800 went from ~8 ms to ~9 ms.
+- **Controls:** control groups, alerts + Space, formations, minimap orders, positional audio. **Keys changed:** Turret `X`,
+  Silo `C`, upgrades `U/I/O` (were 1/2/3/4/5).
+- **Not verified:** nobody has *played* it yet. Balance is AI-vs-AI only, sound levels were never heard by a person, and
+  Firefox was not tested. Real frame rate was not measured in a live window, only cost per frame.
 
 ## What it is
-A polished single-file HTML5 Canvas RTS: `scrapline/index.html` (~1,490 lines, content-only — no
+A polished single-file HTML5 Canvas RTS: `index.html` (~1,800 lines, content-only — no
 doctype/html/head/body — so it doubles as a Claude Artifact). One global `G` (a `Game`, created only
 in `startGame`) owns the whole sim. No build, no modules, no external requests.
 
@@ -41,18 +60,20 @@ match arc + game-feel/graphics polish (all now done). *(Note: veterancy WAS adde
 an earlier version of this doc said it was rejected; that's stale.)*
 
 ## Source of truth & delivery
-- **On-disk `scrapline/index.html` is authoritative.** Always edit + verify that.
+- **On-disk `index.html` is authoritative.** Always edit + verify that.
 - Hosted Artifact (default-private): https://claude.ai/code/artifact/7eb08a68-f7dc-4441-afeb-f817151ec918
   — **likely STALE.** The publish/Artifact tool was unavailable for the last several builds (restart
   fix, upgrade queue, roster/counters/tech, siege/scavenger/nodes never got republished). Re-publish
   to that same link when the tool is available again.
 
 ## How to run / verify (see CLAUDE.md for full detail)
-- Human run: `python3 scrapline/server.py` → http://localhost:4180 (or open index.html).
-- Claude preview MCP: the sandbox **can't read `~/Desktop`** (macOS TCC) and `python3 -m http.server`
-  fails (os.getcwd blocked). Workaround: copy `index.html` into the session **scratchpad** dir and
-  serve with a `__file__`-based `server.py`; point `.claude/launch.json`'s `scrapline` entry there.
-  **That scratchpad path is session-specific — recreate the copy + repoint it each session.**
+- Human run: `python3 server.py` → http://localhost:4180 (or open index.html).
+- Claude preview MCP: `preview_start` reads `.claude/launch.json` and works directly against the repo
+  from an unprotected path. **Only** if the repo sits under `~/Desktop`/`~/Documents` (macOS TCC) does
+  the sandbox fail to read it (and `python3 -m http.server` fails there too, `os.getcwd` blocked); then
+  copy `index.html` into the session **scratchpad** and point `.claude/launch.json`'s `scrapline` entry
+  there — that path is session-specific, so recreate it each session and restore the tracked file before
+  committing.
 - Verify loop: `preview_start` → reload → `preview_console_logs level=error` (must be empty) →
   deterministic `preview_eval` sims (`G=new Game(diff)`; loop `G.update(1/60)`; assert invariants) →
   `preview_screenshot` desktop + `preview_resize` mobile. Viewport sometimes loads 0–1px → `resize()` first.
@@ -172,14 +193,15 @@ an earlier version of this doc said it was rejected; that's stale.)*
 
 **Productionization backlog (from the approved plan):**
 - #6 Autosave + resume (localStorage, guarded JSON.parse, versioned — survive a refresh).
-- #10 Performance pass (spatial hash + kill per-frame `enemiesOf()` allocations; O(n²) `separate()`).
-- #11 Match-feel polish (rally points, cancel-queued-unit refund, control groups — note 1–5 keys are
-  taken by build/upgrade, so rebind).
+- #10 Performance pass (spatial hash, O(n²) `separate()`; `enemiesOf()` is now cached per tick).
+- #11 Match-feel polish: cancel-queued-unit refund (rally points and control groups are done).
 - #12 Touch / mobile controls (largest UX pass; also owns the mobile in-game HUD rework — the CC menu
   currently crowds the bottom bar on phones).
 - #13 Cross-browser pass + (optional) Python concat build to keep single-file + a documented smoke test.
 
-Approved plan with fuller detail: `~/.claude/plans/make-these-suggestions-into-wiggly-kettle.md`.
+Approved plan with fuller detail: **`docs/PLAN.md`** (in-repo). *(An older copy lived at
+`~/.claude/plans/make-these-suggestions-into-wiggly-kettle.md`, outside the repo — not portable, and
+not present on the current machine.)*
 
 ## Watch-outs when editing combat
 - **`instanceof CombatUnit` vs `instanceof Tank`**: tank *upgrades* (`applyAllUpg`/`buyUpgrade`) are
@@ -187,8 +209,12 @@ Approved plan with fuller detail: `~/.claude/plans/make-these-suggestions-into-w
 - Balance numbers (costs/HP/counter multipliers/build times) are a **first pass, not human-playtested** —
   a real playtest/tuning pass is still owed. Ask the user how it *feels* before deep balance work.
 
-## Launch-hardening audit (done — no code changes needed)
-A B4 Safari + B5 adversarial bug-hunt pass over the merged `main` found **no bugs** and required **no
+## Launch-hardening audit (Aug 2026 — superseded)
+> **Correction (Dec 2026):** this audit missed the bugs listed under "Battlefield pass", and its Safari claim was wrong:
+> `postFX` did not degrade gracefully there. Safari ignores `ctx.filter` without throwing, so the bloom was silently
+> flat. Grid and wreck details below describe the old rules. Kept for history.
+
+A B4 Safari + B5 adversarial bug-hunt pass over the merged `main` reported **no bugs** and required **no
 fixes**. Verified by code-read + headless stress: Safari paths are already defensive
 (`webkitAudioContext` fallback + `ac.resume()` on suspend, custom `roundRect`, `postFX` try/catch →
 `FX_OFF` graceful degrade, `createPattern` null-guard); grid `block`/`unblock` is balanced (wrecks die
@@ -201,8 +227,8 @@ every match resolved, and growth stayed bounded (debris ≤520, wrecks ≤~70, o
 real keyboard focus — those still ride on the user's cross-browser test (`docs/RELEASE.md`).
 
 ## Suggested first move in the new session
-The depth set (#16–#19) is **done and merged to `main`**, and the launch-hardening audit is clean, so the
-game is in the strongest pre-launch shape yet. The single open question stays **demand, not features**:
+Merge `battlefield-pass`, then have a human **play** it: the terrain, new weapons and keys have only been tested by
+scripts. The single open question stays **demand, not features**:
 the highest-value next step is the user's **cross-browser check (Chrome/Firefox/Safari — their machine)**
 and a **soft-launch to 30–50 real players** per `docs/RELEASE.md`. A **feel playtest** of 2–4-player FFA
 (the new AI macro, `DIFF` numbers, aggression/economy sliders, the run modifiers) is owed before any deep
