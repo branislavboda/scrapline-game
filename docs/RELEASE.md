@@ -24,12 +24,13 @@ Same file also works on Netlify/Cloudflare Pages/GitHub Pages — just drop `ind
 
 **Short description:**
 > Command a scrapyard army in a fast, neon real-time strategy skirmish. Every destroyed unit leaves
-> wreckage that blocks paths and can be scavenged for spare parts — so the battlefield literally
+> a wreck that can plug a lane, be blasted apart, or be scavenged for spare parts — so the battlefield literally
 > rebuilds itself as you fight. Mine scrap, tech up, counter your enemy's army, seize the central
 > Relay, and blow up their Command Center. Play free-for-all against 1–3 AI opponents.
 
 **Features:**
-- Persistent-debris economy — wrecks block pathing and are scavenged for parts (the hook).
+- Persistent-debris economy — wrecks plug the chokepoints and are scavenged for parts (the hook).
+- A new mirrored battlefield every match: canyons, fortresses and ruins with cover and chokepoints.
 - Counter triangle: Tank > Raider > Artillery > Tank, plus siege Artillery.
 - Tech + upgrades that visibly reshape your tanks *and* turrets; units rank up (veterancy).
 - Active abilities: Barrage / Repair Field / Recon Scan (Q/W/E).
@@ -37,10 +38,11 @@ Same file also works on Netlify/Cloudflare Pages/GitHub Pages — just drop `ind
 - A full Match Setup screen: game speed, economy, AI difficulty/count/aggression, fog, map layout.
 - One self-contained file. Synth SFX + procedural music. No downloads, no accounts.
 
-**Controls:** Drag-select · double-click = all combat units · right-click = move / attack / clear /
-repair · select your Command Center + right-click = rally · **Q/W/E** abilities · **H/T/R/A/S** build ·
-**1/2/F** structures · **3/4/5** upgrades · **B** overclock · arrows / screen-edge / minimap = pan ·
-**P** pause · **Esc** cancel. First match shows a 5-step tutorial.
+**Controls:** Drag-select · double-click = all combat units · right-click = attack-move / attack / clear /
+repair (also on the minimap) · select your Command Center + right-click = rally · **Ctrl/Alt+1–9** make a
+group, **1–9** select it · **Space** = jump to the last alert · **Q/W/E** abilities · **H/T/R/A/S** build ·
+**X/C/F** structures · **U/I/O** upgrades · **B** overclock · arrows / screen-edge / minimap = pan ·
+wheel = zoom · **P** pause · **Esc** cancel. First match shows a 5-step tutorial.
 
 ## Cross-browser test checklist (do this on your machine before public launch)
 
@@ -53,7 +55,9 @@ Run `python3 server.py` (or open the itch draft) and verify in **Chrome, Firefox
       does not reappear on the next match.
 - [ ] Match Setup sliders/toggles work; settings persist across reload (localStorage).
 - [ ] A full match plays start→finish: build, fight, abilities, win/lose screen, New Battle.
-- [ ] Safari specifics: `webkitAudioContext` path works; no layout clipping of HUD; minimap correct.
+- [ ] Safari specifics: `webkitAudioContext` path works; no layout clipping of HUD; minimap correct; units glow
+      (bloom) like in Chrome.
+- [ ] Control groups: Ctrl+1–9 on Windows/Linux; on macOS use Ctrl or Alt if the browser takes Cmd+1–9 for tabs.
 - [ ] Resize the window mid-match — HUD + canvas stay correct.
 
 ## Known scope for v1.0 (intentional)

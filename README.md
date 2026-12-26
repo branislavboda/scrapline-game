@@ -15,9 +15,11 @@ self-contained HTML file — no build, no dependencies, no backend.
 
 ## Features
 
-- **Fog of war** over a large scrolling world, with a **minimap** and camera (arrow keys / screen-edge / minimap).
-- **Persistent-debris economy** — destroyed units leave burning wreckage and debris that **block
-  pathfinding**; scavengers clear it for **scrap + spare parts** and repair units *and* buildings.
+- **Procedural battlefields** — canyons, fortresses and ruins with cover and chokepoints, mirrored so every side
+  gets the same ground (or play on open ground).
+- **Fog of war** over a large scrolling world, with a **minimap** and a zoomable camera.
+- **Persistent-debris economy** — destroyed units leave wrecks that **plug lanes**: blast them apart, go around, or
+  send scavengers to clear them for **scrap + spare parts**. Scavengers repair units *and* buildings.
 - **Counter-based roster** — **Tank ▸ Raider ▸ Artillery ▸ Tank**; Artillery has a **siege mode** (deploy
   for 2× range & damage).
 - **Tech & economy** — a **Foundry** unlocks Artillery; **Silos** raise your unit cap; resource nodes have
@@ -30,9 +32,13 @@ self-contained HTML file — no build, no dependencies, no backend.
 
 - **Drag** to box-select · **double-click** selects all combat units · **right-click** to move / attack /
   clear debris / repair.
-- **Arrows** / screen-edge / minimap to scroll · **Esc** cancel · **P** pause.
+- **Arrows** / screen-edge / minimap to scroll · **wheel** or **+ −** to zoom · **Esc** cancel · **P** pause.
+- **Ctrl/Alt + 1–9** makes a control group, **Shift + 1–9** adds to it, **1–9** selects it (twice to look) ·
+  **Space** jumps to the last alert.
+- Abilities: **Q** Barrage · **W** Repair Field · **E** Recon Scan.
 - Build units: **H** Harvester · **T** Tank · **R** Raider · **A** Artillery · **S** Scavenger · **B** overclock.
-- Select your **Command Center** to build **Turret / Silo / Foundry** and research tank upgrades.
+- Select your **Command Center** to build **Turret (X) / Silo (C) / Foundry (F)** and research upgrades
+  (**U / I / O**); right-click sets its rally point.
 
 ## Repo layout
 
