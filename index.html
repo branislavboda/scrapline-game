@@ -278,6 +278,8 @@
       <div class="ssec">MAP</div>
       <div class="srow"><div class="slabel">BASE PLACEMENT</div>
         <div class="sgrp"><button class="mbtn sel" data-cfgplace="symmetric">Symmetric</button><button class="mbtn" data-cfgplace="random">Random</button></div></div>
+      <div class="srow"><div class="slabel">TERRAIN</div>
+        <div class="sgrp"><button class="mbtn sel" data-cfgterr="random">Random</button><button class="mbtn" data-cfgterr="canyon">Canyon</button><button class="mbtn" data-cfgterr="fortress">Fortress</button><button class="mbtn" data-cfgterr="ruins">Ruins</button><button class="mbtn" data-cfgterr="open">Open</button></div></div>
       <div class="srow"><div class="slabel">RESOURCE NODES</div>
         <input id="cfgNodes" class="srng" type="range" min="3" max="16" step="1" value="7"><span id="cfgNodesV" class="sval">7</span></div>
 
@@ -351,7 +353,7 @@ const teamCol  = t => TEAM_COL[t]  || COL.enemy;
 const teamDark = t => TEAM_DARK[t] || COL.enemyD;
 const NODE_MAX = [0, 700, 1200, 1700, 2400, 3200];   // scrap by richness level 1..5
 const FINALE_T = 2.6;    // seconds of slow-motion finale between the deciding kill and the result screen
-const SUDDEN_T = 240;   // "scrapline collapse" onset (s): after this, CCs decay so matches always resolve
+const SUDDEN_T = 420;   // "scrapline collapse" onset (s): after this, CCs decay so matches always resolve
 
 // ---------- fog of war ----------
 const FOG = 56;
@@ -413,45 +415,97 @@ const Audio2 = (() => {
   };
 })();
 
-// ---------- grid + A* (dynamic obstacles via reference count) ----------
-const CELL = 42;
+// ---------- grid + A* ----------
+// Two layers: `solid` = terrain (never passable), `cnt` = wreck hulls per cell (passable at a steep cost, so a plugged
+// lane is worth detouring around — but never a dead end: armies blast through it, workers squeeze past slowly).
+const CELL = 42, WRECK_COST = 18;
 class Grid {
-  constructor(){ this.obst = new Set(); this.cnt = new Map(); this.recalc(); }
-  recalc(){ this.cols = Math.ceil(WORLD_W/CELL)+1; this.rows = Math.ceil(WORLD_H/CELL)+1; }
-  key(cx,cy){ return cx+','+cy; }
+  constructor(){ this.recalc(); }
+  recalc(){ this.cols=Math.ceil(WORLD_W/CELL)+1; this.rows=Math.ceil(WORLD_H/CELL)+1; const n=this.cols*this.rows;
+    this.solid=new Uint8Array(n); this.rim=new Uint8Array(n); this.cnt=new Uint8Array(n);
+    this.gs=new Float32Array(n); this.came=new Int32Array(n); this.open=new Int32Array(n); this.closed=new Int32Array(n); this.stamp=0; }
+  idx(cx,cy){ return cy*this.cols+cx; }
   cellOf(x,y){ return [Math.floor(x/CELL), Math.floor(y/CELL)]; }
   center(cx,cy){ return [cx*CELL+CELL/2, cy*CELL+CELL/2]; }
   inb(cx,cy){ return cx>=0 && cy>=0 && cx<this.cols && cy<this.rows; }
-  walk(cx,cy){ return this.inb(cx,cy) && !this.obst.has(this.key(cx,cy)); }
-  block(x,y){ const k=this.key(...this.cellOf(x,y)); this.cnt.set(k,(this.cnt.get(k)||0)+1); this.obst.add(k); }
-  unblock(x,y){ const k=this.key(...this.cellOf(x,y)); const c=(this.cnt.get(k)||0)-1; if (c<=0){ this.cnt.delete(k); this.obst.delete(k); } else this.cnt.set(k,c); }
-  nearestFree(cx,cy){ if (this.walk(cx,cy)) return [cx,cy];
-    for (let r=1;r<10;r++) for (let dx=-r;dx<=r;dx++) for (let dy=-r;dy<=r;dy++){
-      if (Math.abs(dx)!==r && Math.abs(dy)!==r) continue; if (this.walk(cx+dx,cy+dy)) return [cx+dx,cy+dy]; }
+  walk(cx,cy){ return this.inb(cx,cy) && !this.solid[cy*this.cols+cx]; }
+  wrecked(cx,cy){ return this.inb(cx,cy) && this.cnt[cy*this.cols+cx]>0; }
+  free(cx,cy){ return this.walk(cx,cy) && !this.cnt[cy*this.cols+cx]; }
+  roomy(cx,cy){ for (let dx=-1;dx<=1;dx++) for (let dy=-1;dy<=1;dy++) if (!this.free(cx+dx,cy+dy)) return false; return true; }
+  solidAt(x,y){ const cx=Math.floor(x/CELL), cy=Math.floor(y/CELL); return this.inb(cx,cy) && this.solid[cy*this.cols+cx]===1; }
+  block(x,y){ const [cx,cy]=this.cellOf(x,y); if (this.inb(cx,cy)) this.cnt[this.idx(cx,cy)]++; }
+  unblock(x,y){ const [cx,cy]=this.cellOf(x,y); if (this.wrecked(cx,cy)) this.cnt[this.idx(cx,cy)]--; }
+  // call after editing `solid`: marks cells touching terrain so routes prefer the middle of a lane
+  seal(){ this.rim.fill(0); for (let cy=0;cy<this.rows;cy++) for (let cx=0;cx<this.cols;cx++){ if (!this.solid[this.idx(cx,cy)]) continue;
+      for (let dx=-1;dx<=1;dx++) for (let dy=-1;dy<=1;dy++) if (this.inb(cx+dx,cy+dy)) this.rim[this.idx(cx+dx,cy+dy)]=1; } }
+  nearestFree(cx,cy,ok){ ok=ok||((x,y)=>this.walk(x,y)); if (ok(cx,cy)) return [cx,cy];
+    for (let r=1;r<16;r++){ let best=null, bd=1e9; for (let dx=-r;dx<=r;dx++) for (let dy=-r;dy<=r;dy++){
+        if (Math.abs(dx)!==r && Math.abs(dy)!==r) continue; const d=dx*dx+dy*dy; if (d<bd && ok(cx+dx,cy+dy)){ bd=d; best=[cx+dx,cy+dy]; } }
+      if (best) return best; }
     return [cx,cy]; }
-  path(sx,sy,gx,gy){
-    let [scx,scy]=this.cellOf(sx,sy), [gcx,gcy]=this.cellOf(gx,gy);
-    [scx,scy]=this.nearestFree(scx,scy); [gcx,gcy]=this.nearestFree(gcx,gcy);
-    if (scx===gcx && scy===gcy) return [[gx,gy]];
-    const h=(x,y)=>Math.hypot(x-gcx,y-gcy);
-    const open=[{x:scx,y:scy,g:0,f:h(scx,scy)}], came=new Map(), gs=new Map(), closed=new Set();
-    gs.set(this.key(scx,scy),0); let guard=0;
-    while (open.length && guard++<7000){
-      let bi=0; for (let i=1;i<open.length;i++) if (open[i].f<open[bi].f) bi=i;
-      const cur=open.splice(bi,1)[0], ck=this.key(cur.x,cur.y);
-      if (cur.x===gcx && cur.y===gcy){ const pts=[]; let k=ck;
-        while (k){ const [px,py]=k.split(',').map(Number); const [wx,wy]=this.center(px,py); pts.push([wx,wy]); k=came.get(k); }
-        pts.reverse(); pts.push([gx,gy]); return pts; }
-      closed.add(ck);
-      for (let dx=-1;dx<=1;dx++) for (let dy=-1;dy<=1;dy++){ if(!dx&&!dy) continue;
-        const nx=cur.x+dx, ny=cur.y+dy; if (!this.walk(nx,ny)) continue;
-        if (dx&&dy && (!this.walk(cur.x+dx,cur.y)||!this.walk(cur.x,cur.y+dy))) continue;
-        const nk=this.key(nx,ny); if (closed.has(nk)) continue;
-        const ng=cur.g+(dx&&dy?1.414:1);
-        if (!gs.has(nk)||ng<gs.get(nk)){ gs.set(nk,ng); came.set(nk,ck); open.push({x:nx,y:ny,g:ng,f:ng+h(nx,ny)}); } } }
-    return [[gx,gy]];
-  }
+  sight(x0,y0,x1,y1){ const n=Math.ceil(dist(x0,y0,x1,y1)/14); for (let i=1;i<n;i++) if (this.solidAt(lerp(x0,x1,i/n),lerp(y0,y1,i/n))) return false; return true; }   // can a direct shot pass?
+  clear(x0,y0,x1,y1,pad=14){ const d=dist(x0,y0,x1,y1), n=Math.max(1,Math.ceil(d/14)), ox=d?-(y1-y0)/d*pad:0, oy=d?(x1-x0)/d*pad:0;      // can a hull drive it in a straight line?
+    for (let i=0;i<=n;i++){ const x=lerp(x0,x1,i/n), y=lerp(y0,y1,i/n); for (let k=-1;k<=1;k++) if (!this.free(Math.floor((x+ox*k)/CELL),Math.floor((y+oy*k)/CELL))) return false; } return true; }
+  // A* over cells (binary heap, typed arrays). solidCost lets the map generator dig through terrain. -> array of [cx,cy] or null
+  search(scx,scy,gcx,gcy,solidCost){ const C=this.cols, st=++this.stamp, goal=this.idx(gcx,gcy), start=this.idx(scx,scy), hi=[], hf=[];
+    const push=(i,f)=>{ let k=hi.length; hi.push(i); hf.push(f); while (k>0){ const p=(k-1)>>1; if (hf[p]<=f) break; hi[k]=hi[p]; hf[k]=hf[p]; k=p; } hi[k]=i; hf[k]=f; };
+    const pop=()=>{ const top=hi[0], i=hi.pop(), f=hf.pop(), n=hi.length; if (n){ let k=0; for (;;){ let c=2*k+1; if (c>=n) break; if (c+1<n&&hf[c+1]<hf[c]) c++; if (hf[c]>=f) break; hi[k]=hi[c]; hf[k]=hf[c]; k=c; } hi[k]=i; hf[k]=f; } return top; };
+    const h=(x,y)=>{ const dx=Math.abs(x-gcx), dy=Math.abs(y-gcy); return Math.max(dx,dy)+0.414*Math.min(dx,dy); };
+    this.gs[start]=0; this.came[start]=-1; this.open[start]=st; push(start,h(scx,scy));
+    while (hi.length){ const cur=pop(); if (this.closed[cur]===st) continue; this.closed[cur]=st;
+      if (cur===goal){ const out=[]; for (let k=cur;k!==-1;k=this.came[k]) out.push([k%C,(k/C)|0]); return out.reverse(); }
+      const x=cur%C, y=(cur/C)|0, g=this.gs[cur];
+      for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++){ if (!dx&&!dy) continue; const nx=x+dx, ny=y+dy; if (!this.inb(nx,ny)) continue;
+        const ni=ny*C+nx; if (this.closed[ni]===st) continue; let c=dx&&dy?1.414:1;
+        if (solidCost){ if (this.solid[ni]) c+=solidCost; }
+        else { if (this.solid[ni] || (dx&&dy&&(this.solid[y*C+nx]||this.solid[ny*C+x]))) continue; if (this.cnt[ni]) c+=WRECK_COST; else if (this.rim[ni]) c+=0.35; }
+        const ng=g+c; if (this.open[ni]!==st || ng<this.gs[ni]){ this.open[ni]=st; this.gs[ni]=ng; this.came[ni]=cur; push(ni,ng+h(nx,ny)); } } }
+    return null; }
+  path(sx,sy,gx,gy){ const s=this.nearestFree(...this.cellOf(clamp(sx,0,WORLD_W-1),clamp(sy,0,WORLD_H-1))), g0=this.cellOf(clamp(gx,0,WORLD_W-1),clamp(gy,0,WORLD_H-1)), g=this.nearestFree(...g0);
+    const end=(g[0]===g0[0]&&g[1]===g0[1])?[gx,gy]:this.center(...g);   // ordered onto terrain -> closest open ground
+    if (this.clear(sx,sy,end[0],end[1])) return [end];
+    const cells=this.search(s[0],s[1],g[0],g[1]); if (!cells) return [];
+    const pts=cells.slice(1,-1).map(c=>this.center(...c)); pts.push(end);
+    // pull the string tight; wreck cells stay as explicit waypoints so units know they're about to hit one
+    const out=[]; let ax=sx, ay=sy; for (let i=0;i<pts.length;){ let j=i; while (j+1<pts.length && !this.wrecked(...this.cellOf(...pts[j])) && this.clear(ax,ay,pts[j+1][0],pts[j+1][1])) j++; out.push(pts[j]); [ax,ay]=pts[j]; i=j+1; }
+    return out; }
 }
+
+// ---------- terrain ----------
+// Plateaus that split the map into lanes with chokepoints 2-4 cells wide: narrow enough that a couple of wrecks plug one.
+// Every style is a test in "folded" coordinates (distance along / off the axis from map centre to the nearest base, and
+// from the border between two neighbours), so each team gets an identical, mirrored copy of the same ground.
+const TERRAINS = ['canyon','fortress','ruins'];
+function terrainStyle(style,D){ const k=D/1370, T=84, gw=rand(46,62), p=rand(0,TAU), q=rand(0,TAU);
+  const wob=(a,b)=>16*Math.sin(a*0.012+p)*Math.cos(b*0.014+q);
+  if (style==='canyon'){ const rb=rand(280,320), r0=rand(225,265)*k, r1=rand(900,980)*k, door=rand(590,680)*k, g=rand(320,400)*k, f=rand(250,360)*k, fc=rand(620,760), fg=rand(50,68);
+    return (a,b,s,e)=>{ const w=wob(a,b); return (b+w>rb && b+w<rb+T && a>r0 && a<r1 && Math.abs(a-door)>58 && s>90)      // ridges either side of the middle lane, with a side door
+      || (a+w>g && a+w<g+T && b>gw && b<rb+20)                                                                            // gate across the middle lane
+      || (s+w>f && s+w<f+T && e>rb+T-12 && Math.abs(e-fc)>fg); }; }                                                       // gate across each flank
+  if (style==='fortress'){ const R=rand(715,755), side=rand(560,660), inner=rand(285,320), axis=Math.random()<0.5;
+    return (a,b,s,e)=>{ const w=wob(a,b), db=Math.hypot(D-a,b)+w, arc=Math.atan2(b,D-a)*R, d=Math.hypot(a,b)+w*0.6; return (db>R && db<R+T && arc>gw && Math.abs(arc-side)>gw+4 && s>70)   // wall around each base: main gate + side gates
+      || (d>inner && d<inner+T*0.85 && (axis?b:s)>gw && (axis?s:b)>gw*0.8); }; }                                          // broken ring around the relay
+  const blocks=[]; for (let i=0;i<400 && blocks.length<13;i++){ const w=rand(50,140), h=rand(46,125), a=rand(260,1040)*k, b=rand(0,980); if (Math.hypot(a,b)<330) continue;
+    if (blocks.some(o=>Math.abs(o.a-a)<o.w+w+98 && Math.abs(o.b-b)<o.h+h+98)) continue; blocks.push({a,b,w,h,cut:Math.random()<0.55,sx:Math.random()<0.5?-1:1,sy:Math.random()<0.5?-1:1}); }
+  return (a,b,s)=>s>60 && blocks.some(o=>{ const x=a-o.a, y=b-o.b; return Math.abs(x)<o.w && Math.abs(y)<o.h && !(o.cut && x*o.sx>o.w*0.1 && y*o.sy>o.h*0.05); }); }   // ruined blocks, some L-shaped
+function carveTerrain(grid,style,ccs,nodes,relays){ grid.solid.fill(0); const N=ccs.length; if (style==='open'){ grid.seal(); return style; }
+  if (!TERRAINS.includes(style)) style=TERRAINS[randi(0,TERRAINS.length-1)];
+  const cx=WORLD_W/2, cy=WORLD_H/2, m=Math.round(Math.min(WORLD_W,WORLD_H)*0.15), rx=cx-m, ry=cy-m, D=N===2?rx:Math.sqrt(rx*ry), sec=TAU/N, test=terrainStyle(style,D);
+  const fold=(x,y)=>{ let a=Math.abs(x-cx), b=Math.abs(y-cy); if (N===2) return [a,b,a,b];
+    const u=(x-cx)/rx, v=(y-cy)/ry, d=Math.hypot(u,v)*D; let t=(Math.atan2(v,u)-Math.PI+TAU*2)%sec; t=Math.min(t,sec-t); return [d*Math.cos(t),d*Math.sin(t),d*Math.sin(sec/2-t),d*Math.cos(sec/2-t)]; };
+  const keep=[...ccs.map(c=>[c.x,c.y,300]), ...nodes.map(n=>[n.x,n.y,112]), ...relays.map(r=>[r.x,r.y,225])];
+  for (let y=0;y<grid.rows;y++) for (let x=0;x<grid.cols;x++){ const [wx,wy]=grid.center(x,y); if (keep.some(c=>dist(wx,wy,c[0],c[1])<c[2])) continue; if (test(...fold(wx,wy))) grid.solid[grid.idx(x,y)]=1; }
+  // no 1-cell slots (they read as open but nothing fits), then make sure every base, node and relay is reachable by a 2-cell-wide lane
+  for (let pass=0;pass<2;pass++){ const add=[]; for (let y=1;y<grid.rows-1;y++) for (let x=1;x<grid.cols-1;x++){ const S=(i,j)=>grid.solid[grid.idx(i,j)]; if (!S(x,y) && ((S(x-1,y)&&S(x+1,y))||(S(x,y-1)&&S(x,y+1)))) add.push(grid.idx(x,y)); } for (const i of add) grid.solid[i]=1; }
+  const wide=(x,y)=>grid.walk(x,y)&&grid.walk(x+1,y)&&grid.walk(x,y+1)&&grid.walk(x+1,y+1), home=grid.cellOf(ccs[0].x,ccs[0].y);
+  for (const t of [...ccs.slice(1),...nodes,...relays]){ const seen=new Set([grid.idx(...home)]), q=[home], [tx,ty]=grid.cellOf(t.x,t.y); let ok=false;
+    while (q.length){ const [x,y]=q.pop(); if (Math.abs(x-tx)<2&&Math.abs(y-ty)<2){ ok=true; break; } for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const i=grid.idx(x+dx,y+dy); if (wide(x+dx,y+dy)&&!seen.has(i)){ seen.add(i); q.push([x+dx,y+dy]); } } }
+    if (!ok) for (const [x,y] of grid.search(home[0],home[1],tx,ty,6)||[]) for (let dx=-1;dx<=1;dx++) for (let dy=-1;dy<=1;dy++) if (grid.inb(x+dx,y+dy)) grid.solid[grid.idx(x+dx,y+dy)]=0; }
+  // sealed-off pockets become solid ground, so nothing can ever spawn somewhere unreachable
+  const reach=new Uint8Array(grid.solid.length), q=[grid.idx(...home)]; reach[q[0]]=1;
+  while (q.length){ const i=q.pop(), x=i%grid.cols, y=(i/grid.cols)|0; for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) if (grid.walk(x+dx,y+dy)&&!reach[grid.idx(x+dx,y+dy)]){ reach[grid.idx(x+dx,y+dy)]=1; q.push(grid.idx(x+dx,y+dy)); } }
+  for (let i=0;i<reach.length;i++) if (!reach[i]) grid.solid[i]=1;
+  grid.seal(); return style; }
 
 // ---------- particles ----------
 const PMAX = 1700;
@@ -568,8 +622,9 @@ class Turret extends Entity {
     this.baseRange=300; this.baseDmg=11; this.range=300; this.dmg=11; this.fireRate=1.1; this.cd=0; this.turret=team==='player'?0:Math.atan2(WORLD_H/2-y,WORLD_W/2-x); this.recoil=0; this.target=null; this.cls='building'; this.bonusVs={light:1.4}; }
   update(dt){ this.cd-=dt; this.recoil=Math.max(0,this.recoil-dt*6); this.hitFlash=Math.max(0,this.hitFlash-dt*4);
     const up=(G.upg&&G.upg[this.team])||{range:0,power:0}; this.range=this.baseRange+up.range*40; this.dmg=this.baseDmg+up.power*6;   // turrets share the research tree
-    if (!this.target || this.target.dead || dist(this.x,this.y,this.target.x,this.target.y)>this.range){ this.target=null; let best=this.range;
-      for (const e of G.enemiesOf(this.team)){ const dd=dist(this.x,this.y,e.x,e.y); if (dd<best){ best=dd; this.target=e; } } }
+    const hits=e=>dist(this.x,this.y,e.x,e.y)<=this.range && G.grid.sight(this.x,this.y,e.x,e.y);
+    if (!this.target || this.target.dead || !hits(this.target)){ this.target=null; let best=this.range;
+      for (const e of G.enemiesOf(this.team)){ const dd=dist(this.x,this.y,e.x,e.y); if (dd<best && hits(e)){ best=dd; this.target=e; } } }
     if (this.target && !this.target.dead){ const a=Math.atan2(this.target.y-this.y,this.target.x-this.x); this.turret=lerpAngle(this.turret,a,Math.min(1,dt*7));
       if (this.cd<=0 && Math.abs(angNorm(a-this.turret))<0.2){ this.cd=this.fireRate; this.recoil=1;
         const tx=this.x+Math.cos(this.turret)*(this.r+6), ty=this.y+Math.sin(this.turret)*(this.r+6);
@@ -607,14 +662,19 @@ class Unit extends Entity {
     if (this.path.length){ let [tx,ty]=this.path[0];
       if (dist(this.x,this.y,tx,ty)<16){ this.path.shift(); if (!this.path.length && this.manual) this.manual=false; }
       if (this.path.length){ [tx,ty]=this.path[0]; const a=Math.atan2(ty-this.y,tx-this.x);
-        this.vx=lerp(this.vx,Math.cos(a)*this.speed,Math.min(1,dt*7)); this.vy=lerp(this.vy,Math.sin(a)*this.speed,Math.min(1,dt*7)); }
+        const sp=this.speed*(G.grid.wrecked(...G.grid.cellOf(this.x,this.y))?0.4:1);   // clambering over a hull
+        this.vx=lerp(this.vx,Math.cos(a)*sp,Math.min(1,dt*7)); this.vy=lerp(this.vy,Math.sin(a)*sp,Math.min(1,dt*7)); }
     } else { this.vx=lerp(this.vx,0,Math.min(1,dt*9)); this.vy=lerp(this.vy,0,Math.min(1,dt*9)); }
     this.repathCd-=dt;
-    if (this.path.length && this.repathCd<=0){ const [cx,cy]=G.grid.cellOf(this.path[0][0],this.path[0][1]); if (!G.grid.walk(cx,cy)){ const last=this.path[this.path.length-1]; this.moveTo(last[0],last[1],this.manual); this.repathCd=0.5; } }
-    this.x+=this.vx*dt; this.y+=this.vy*dt; this.x=clamp(this.x,8,WORLD_W-8); this.y=clamp(this.y,8,WORLD_H-8);
+    if (this.path.length && this.repathCd<=0){ this.repathCd=rand(0.4,0.6); const [px,py]=this.path[0];   // a fresh wreck fell across our lane -> look for a better way
+      if (!G.grid.wrecked(...G.grid.cellOf(px,py)) && !G.grid.clear(this.x,this.y,px,py,6)){ const last=this.path[this.path.length-1]; this.moveTo(last[0],last[1],this.manual); } }
+    this.drift(dt);
     if (Math.hypot(this.vx,this.vy)>6) this.angle=lerpAngle(this.angle,Math.atan2(this.vy,this.vx),Math.min(1,dt*10));
     this.hitFlash=Math.max(0,this.hitFlash-dt*4);
   }
+  drift(dt){ const ox=this.x, oy=this.y, g=G.grid; this.x=clamp(ox+this.vx*dt,8,WORLD_W-8); this.y=clamp(oy+this.vy*dt,8,WORLD_H-8);
+    if (!g.solidAt(this.x,this.y) || g.solidAt(ox,oy)) return;                    // terrain: slide along the face instead of driving through it
+    if (!g.solidAt(this.x,oy)){ this.y=oy; this.vy=0; } else if (!g.solidAt(ox,this.y)){ this.x=ox; this.vx=0; } else { this.x=ox; this.y=oy; } }
   separate(dt){ let px=0, py=0, n=0; dt=dt||1/60;
     for (const o of G.units){ if (o===this||o.dead) continue; const dx=this.x-o.x, dy=this.y-o.y, dd=Math.hypot(dx,dy), min=this.r+o.r;
       if (dd>0 && dd<min){ const w=(min-dd)/min; px+=dx/dd*w; py+=dy/dd*w; n++; } }
@@ -624,7 +684,10 @@ class Unit extends Entity {
 }
 class CombatUnit extends Unit {
   constructor(x,y,team){ super(x,y,team); this.vet=0; this.kills=0; this.breakOff=false; this.calm=0; }
-  engaged(){ return !!this.target && !this.target.dead && dist(this.x,this.y,this.target.x,this.target.y)<=this.range; }
+  canHit(e){ return dist(this.x,this.y,e.x,e.y)<=this.range && (this.splash>0 || G.grid.sight(this.x,this.y,e.x,e.y)); }   // terrain is cover from direct fire; artillery lobs over it
+  engaged(){ return !!this.target && !this.target.dead && this.canHit(this.target); }
+  // nothing to fight, but a wreck plugs the lane ahead -> that's the target
+  hullAhead(){ if (!this.path.length || this.breakOff) return null; const [px,py]=this.path[0]; if (dist(this.x,this.y,px,py)>150) return null; const [cx,cy]=G.grid.cellOf(px,py); return G.grid.wrecked(cx,cy)?G.wreckIn(cx,cy):null; }
   // ground order: attack-move normally, but if we're already in a fight it means "get out" — keep driving until clear of it
   orderMove(wx,wy){ this.breakOff=this.engaged(); this.calm=0; this.attackTarget=null; this.moveTo(wx,wy,true); }
   vetBadge(){ if (!this.vet) return; ctx.save(); ctx.strokeStyle=COL.gold; ctx.lineWidth=1.6; ctx.shadowColor=COL.gold; ctx.shadowBlur=6;
@@ -632,22 +695,21 @@ class CombatUnit extends Unit {
   vscale(){ return 1 + (this.vet||0)*0.06; }
   acquire(){
     if (this.attackTarget){ if (this.attackTarget.dead){ this.attackTarget=null; } else { this.target=this.attackTarget;
-      if (dist(this.x,this.y,this.target.x,this.target.y)>this.range && this.path.length===0) this.moveTo(this.target.x,this.target.y,true); return; } }
-    if (this.target && !this.target.dead && dist(this.x,this.y,this.target.x,this.target.y)<=this.range) return;
+      if (this.path.length===0 && !this.canHit(this.target)) this.moveTo(this.target.x,this.target.y,true); return; } }
+    if (this.engaged()) return;
     this.target=null; let best=this.range;
-    for (const e of G.enemiesOf(this.team)){ const dd=dist(this.x,this.y,e.x,e.y); if (dd<best){ best=dd; this.target=e; } }
+    for (const e of G.enemiesOf(this.team)){ const dd=dist(this.x,this.y,e.x,e.y); if (dd<best && this.canHit(e)){ best=dd; this.target=e; } }
   }
   update(dt){ if (this.breakOff){ this.calm=this.engaged()?0:this.calm+dt; if (!this.path.length || this.calm>0.8) this.breakOff=false; }   // clear of the fight -> back to attack-move
     this.cd-=dt*(this.breakOff?0.5:1);                              // firing on the run is slower, so standing your ground still pays
     this.recoil=Math.max(0,this.recoil-dt*6); this.acquire();
-    const t=this.target, eng = t && !t.dead && dist(this.x,this.y,t.x,t.y)<=this.range;   // stop to fight anything in range (attack-move feel)
+    const t=this.target||this.hullAhead(), eng = t && !t.dead && this.canHit(t);   // stop to fight anything in range (attack-move feel)
     if (eng && !this.breakOff){ this.vx=lerp(this.vx,0,Math.min(1,dt*12)); this.vy=lerp(this.vy,0,Math.min(1,dt*12));
-      this.x+=this.vx*dt; this.y+=this.vy*dt; this.x=clamp(this.x,8,WORLD_W-8); this.y=clamp(this.y,8,WORLD_H-8); this.hitFlash=Math.max(0,this.hitFlash-dt*4); }
+      this.drift(dt); this.hitFlash=Math.max(0,this.hitFlash-dt*4); }
     else this.steer(dt);
     this.separate(dt);
     if (t && !t.dead){ const a=Math.atan2(t.y-this.y,t.x-this.x); this.turret=lerpAngle(this.turret,a,Math.min(1,dt*8));
-      const inRange=dist(this.x,this.y,t.x,t.y)<=this.range;
-      if (inRange && this.cd<=0 && !(this.breakOff && this.cls==='siege') && Math.abs(angNorm(a-this.turret))<0.18){ this.cd=this.fireRate; this.recoil=1;
+      if (eng && this.cd<=0 && !(this.breakOff && this.cls==='siege') && Math.abs(angNorm(a-this.turret))<0.18){ this.cd=this.fireRate; this.recoil=1;
         const tx=this.x+Math.cos(this.turret)*(this.r+10), ty=this.y+Math.sin(this.turret)*(this.r+10);
         G.projectiles.push(new Shell(tx,ty,this.turret,this.team,this.dmg,t,this.bonusVs,this.splash||0,this)); muzzle(tx,ty,this.turret,teamCol(this.team)); Audio2.shot(); }
     } else this.turret=lerpAngle(this.turret,this.angle,Math.min(1,dt*3)); }
@@ -819,17 +881,22 @@ class Shell {
     if (Math.random()<0.8) emit({k:'fire',x:this.x,y:this.y,vx:0,vy:0,life:.18,max:.18,sz:2.4});
     if (this.target && !this.target.dead && dist(this.x,this.y,this.target.x,this.target.y)<this.target.r+4){ this.hit(this.target); return; }
     for (const e of G.enemiesOf(this.team)){ if (dist(this.x,this.y,e.x,e.y)<e.r+3){ this.hit(e); return; } }
+    if (!this.splash && G.grid.solidAt(this.x,this.y)){ this.dead=true; flash(this.x,this.y,7,.1,teamCol(this.team)); for (let i=0;i<4;i++) spark(this.x,this.y,rand(0,TAU),rand(40,140),.25,COL.white); return; }
     if (this.x<0||this.y<0||this.x>WORLD_W||this.y>WORLD_H||this.life<=0){ this.dead=true; flash(this.x,this.y,5,.1,teamCol(this.team)); } }
   hit(e){ this.dead=true;
-    if (this.splash>0){ explosion(this.x,this.y,0.85); for (const o of G.enemiesOf(this.team)) if (dist(this.x,this.y,o.x,o.y)<=this.splash) G.damage(o,this.dmg,this.team,this.bonusVs,this.owner); }
+    if (this.splash>0){ explosion(this.x,this.y,0.85); for (const o of G.enemiesOf(this.team)) if (dist(this.x,this.y,o.x,o.y)<=this.splash) G.damage(o,this.dmg,this.team,this.bonusVs,this.owner); G.blastWrecks(this.x,this.y,this.splash,this.dmg); }
+    else if (e.kind==='wreck'){ flash(this.x,this.y,10,.12,COL.fireHot); for (let i=0;i<5;i++) spark(this.x,this.y,rand(0,TAU),rand(60,180),.3,COL.fireHot); Audio2.hit(); G.hitWreck(e,this.dmg); }
     else { G.damage(e,this.dmg,this.team,this.bonusVs,this.owner); flash(this.x,this.y,12,.12,COL.fireHot); for (let i=0;i<6;i++) spark(this.x,this.y,rand(0,TAU),rand(60,200),.3,COL.fireHot); addScorch(this.x,this.y,5); Audio2.hit(); } }
   draw(){ const c=teamCol(this.team); ctx.globalCompositeOperation='lighter'; ctx.strokeStyle=c; ctx.lineWidth=3; ctx.shadowColor=c; ctx.shadowBlur=12;
     ctx.beginPath(); ctx.moveTo(this.px,this.py); ctx.lineTo(this.x,this.y); ctx.stroke(); ctx.fillStyle=COL.white; ctx.beginPath(); ctx.arc(this.x,this.y,2.4,0,TAU); ctx.fill(); ctx.shadowBlur=0; ctx.globalCompositeOperation='source-over'; }
 }
 class Wreckage {
-  constructor(x,y,r,mode){ this.x=x; this.y=y; this.r=Math.max(13,r*0.8); this.dead=false; this.kind='wreck'; this.blocks=true;
-    this.mode=mode||'burning'; this.value=Math.round(this.r*1.6); this.age=0; this.burn=this.mode==='burning'?rand(5,8):0; this.emit=0;
-    this.shape=[]; for (let i=0,n=randi(6,8);i<n;i++) this.shape.push(rand(0.6,1.05)); this.rot=rand(0,TAU); G.grid.block(x,y); }
+  constructor(x,y,r,mode){   // a hull claims one grid cell: it slides off terrain and existing hulls, so wrecks pile up *across* a lane
+    const g=G.grid, [ox,oy]=g.cellOf(x,y), [cx,cy]=g.nearestFree(ox,oy,(a,b)=>g.free(a,b)&&Math.abs(a-ox)<3&&Math.abs(b-oy)<3), [mx,my]=g.center(cx,cy), home=cx===ox&&cy===oy;
+    this.x=home?lerp(x,mx,0.7):mx+rand(-5,5); this.y=home?lerp(y,my,0.7):my+rand(-5,5);
+    this.r=clamp(r*1.15,18,30); this.dead=false; this.kind='wreck'; this.blocks=true; this.hp=this.maxhp=70+this.r*2;
+    this.mode=mode||'burning'; this.value=Math.round(Math.max(13,r*0.8)*1.6); this.age=0; this.burn=this.mode==='burning'?rand(5,8):0; this.emit=0;
+    this.shape=[]; for (let i=0,n=randi(6,8);i<n;i++) this.shape.push(rand(0.6,1.05)); this.rot=rand(0,TAU); g.block(this.x,this.y); }
   update(dt){ this.age+=dt; this.emit-=dt; const burning=this.mode==='burning'&&this.age<this.burn;
     if (this.emit<=0 && parts.length<PMAX-30){ this.emit=burning?0.05:0.5;
       if (burning){ fire(this.x+rand(-this.r*.5,this.r*.5),this.y+rand(-this.r*.4,this.r*.4)); if (Math.random()<.5) smoke(this.x+rand(-6,6),this.y-4,rand(10,18),rand(1,1.8)); if (Math.random()<.4) ember(this.x,this.y); }
@@ -848,7 +915,7 @@ class Debris {
     this.r=rand(2.5,6.5); this.rot=rand(0,TAU); this.spin=rand(-8,8); this.settled=false; this.dead=false; this.blocks=false; this.kind='debris'; this.born=G.time; }
   update(dt){ if (this.settled) return; this.vx*=0.93; this.vy*=0.93; this.x+=this.vx*dt; this.y+=this.vy*dt; this.rot+=this.spin*dt;
     this.x=clamp(this.x,2,WORLD_W-2); this.y=clamp(this.y,2,WORLD_H-2);
-    if (Math.hypot(this.vx,this.vy)<12){ this.settled=true; this.blocks=true; G.grid.block(this.x,this.y); } }
+    if (Math.hypot(this.vx,this.vy)<12) this.settled=true; }   // crumbs are loot, not obstacles — only hulls block
   draw(){ ctx.save(); ctx.translate(this.x,this.y); ctx.rotate(this.rot);
     if (G.time-this.born<0.6){ ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=.6; ctx.fillStyle=COL.ember; ctx.beginPath(); ctx.arc(0,0,this.r*1.4,0,TAU); ctx.fill(); ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over'; }
     ctx.fillStyle=COL.scrap; ctx.strokeStyle='#564a5c'; ctx.lineWidth=1; ctx.fillRect(-this.r,-this.r*0.7,this.r*2,this.r*1.4); ctx.strokeRect(-this.r,-this.r*0.7,this.r*2,this.r*1.4); ctx.restore(); }
@@ -919,7 +986,7 @@ class AI {
     const afford=(scrap,pt)=> G.res[T]>=scrap && G.parts[T]>=(pt||0);
     const D=this.d;
     if (this.t<=0){ this.t=D.cadence;
-      if (atCap && cc && afford(STRUCT_COST.silo,STRUCT_PARTS.silo)){ G.placeStructureAt('silo',T, cc.x-rand(60,140), cc.y+rand(-150,150)); G.res[T]-=STRUCT_COST.silo; G.parts[T]-=STRUCT_PARTS.silo; }
+      if (atCap && cc && afford(STRUCT_COST.silo,STRUCT_PARTS.silo)){ G.placeStructureAt('silo',T,...G.aiSpot(cc,-1,80,190)); G.res[T]-=STRUCT_COST.silo; G.parts[T]-=STRUCT_PARTS.silo; }
       else if (!atCap && harv.length<(D.harvTarget||3) && afford(UNIT_COST.harvester)){ G.spawn('harvester',T); G.res[T]-=UNIT_COST.harvester; }   // scale economy by difficulty
       else if (!atCap && scav.length<(D.scavTarget||1) && afford(UNIT_COST.scavenger)){ G.spawn('scavenger',T); G.res[T]-=UNIT_COST.scavenger; }
       else if (!atCap && army.length<this.wave+4){
@@ -928,8 +995,8 @@ class AI {
         if (t && afford(UNIT_COST[t],UNIT_PARTS[t])){ G.spawn(t,T); G.res[T]-=UNIT_COST[t]; if (UNIT_PARTS[t]) G.parts[T]-=UNIT_PARTS[t]; } } }
     // tech (Foundry) + base defense + upgrades. Under attack we allow one extra emergency turret.
     if (this.bt<=0){ this.bt=14; const turretGoal=(D.maxTurrets||2)+(this.defending?1:0);
-      if (cc){ if (!foundry && D.upgrades && afford(STRUCT_COST.foundry,STRUCT_PARTS.foundry)){ G.placeStructureAt('foundry',T, cc.x-rand(80,150), cc.y+rand(-130,130)); G.res[T]-=STRUCT_COST.foundry; G.parts[T]-=STRUCT_PARTS.foundry; }
-        else if (turrets.length<turretGoal && afford(STRUCT_COST.turret,STRUCT_PARTS.turret)){ G.placeStructureAt('turret',T, cc.x-rand(120,180), cc.y+rand(-120,120)); G.res[T]-=STRUCT_COST.turret; G.parts[T]-=STRUCT_PARTS.turret; }
+      if (cc){ if (!foundry && D.upgrades && afford(STRUCT_COST.foundry,STRUCT_PARTS.foundry)){ G.placeStructureAt('foundry',T,...G.aiSpot(cc,-1,90,190)); G.res[T]-=STRUCT_COST.foundry; G.parts[T]-=STRUCT_PARTS.foundry; }
+        else if (turrets.length<turretGoal && afford(STRUCT_COST.turret,STRUCT_PARTS.turret)){ G.placeStructureAt('turret',T,...G.aiSpot(cc,1,130,220)); G.res[T]-=STRUCT_COST.turret; G.parts[T]-=STRUCT_PARTS.turret; }
         else if (D.upgrades && G.res[T]>=150 && G.parts[T]>=70){ G.buyUpgrade(T, ['range','armor','power'][randi(0,2)]); } } }
     // defend: if our base is under attack, break off any attack and rally the army home to intercept
     const threatened = cc && army.length && this.underAttack(cc);
@@ -961,20 +1028,19 @@ function layoutMap({numTeams=2, nodeCount=null, placementStyle='symmetric', rich
     if (placementStyle==='random' && i>0){ a+=rand(-0.35,0.35); jr=rand(0.82,1.0); }
     ccs.push({ team:roster[i], x:cx+Math.cos(a)*rx*jr, y:cy+Math.sin(a)*ry*jr });
   }
-  const n = nodeCount || (roster.length*3 + 3);
-  const nodes=[];
-  // 2 nodes per base, pulled toward center
-  const nd0=Math.min(WORLD_W,WORLD_H)*0.27;   // near-base node distance, proportional to map
+  // nodes come in whole rings (one or two per team), so no side ever sits closer to an odd one out
+  const N=roster.length, n=nodeCount||(N*3+3), nodes=[], nd0=Math.min(WORLD_W,WORLD_H)*0.27;   // near-base node distance, proportional to map
   for (const c of ccs){ const toC=Math.atan2(cy-c.y, cx-c.x);
-    for (const off of [-0.32, 0.32]) nodes.push({ x:c.x+Math.cos(toC+off)*nd0, y:c.y+Math.sin(toC+off)*nd0, lvl:3 }); }
-  // rich contested center + a mid-ring filled until we reach n
-  nodes.push({ x:cx, y:cy, lvl:5 });
-  let ring=0; const rr=Math.min(rx,ry)*0.5;
-  while (nodes.length<n && ring<30){ const a=ring*(TAU/6)+0.4; nodes.push({ x:cx+Math.cos(a)*rr, y:cy+Math.sin(a)*rr, lvl:4 }); ring++; }
+    for (const off of (n<N*3?[0.32]:[-0.32,0.32])) nodes.push({ x:c.x+Math.cos(toC+off)*nd0, y:c.y+Math.sin(toC+off)*nd0, lvl:3 }); }
+  const ring=(offs,rho,lvl)=>{ for (let i=0;i<N;i++) for (const o of offs){ const a=startAng+(i+o)*TAU/N; nodes.push({ x:cx+Math.cos(a)*rx*rho, y:cy+Math.sin(a)*ry*rho, lvl }); } };
+  ring([0.5],0.75,5);                                   // rich, contested: halfway between neighbours
+  if (nodes.length<n) ring([0.5],1.27,4);               // far edge of the same flank
+  if (nodes.length<n) ring([-0.27,0.27],1.0,3);         // natural expansions
+  if (nodes.length<n) ring([-0.12,0.12],1.24,3);        // tucked in behind each base
   // clamp inside world + apply richness to each node's amount
   for (const nd of nodes){ nd.x=clamp(nd.x,120,WORLD_W-120); nd.y=clamp(nd.y,120,WORLD_H-120);
     nd.max=Math.max(1,Math.round(NODE_MAX[nd.lvl]*richness)); }
-  return { ccs, nodes:nodes.slice(0,Math.max(ccs.length,n)) };
+  return { ccs, nodes };
 }
 class Game {
   constructor(cfg){
@@ -1013,7 +1079,7 @@ class Game {
     this.nextNode = rich?180:300;
     // capturable center relay: hold it (uncontested) for income + vision
     this.relays=[{x:WORLD_W/2, y:WORLD_H/2, r:32, owner:null, capTeam:null, cap:0, ph:0}];
-    this.nodes = this.nodes.filter(nd=> !this.relays.some(rl=>dist(nd.x,nd.y,rl.x,rl.y)<90));   // keep the relay's tile clear
+    this.terrain=carveTerrain(this.grid,this.cfg.terrain,ccs,this.nodes,this.relays); this.terrainArt=buildTerrainArt(this.grid);
     for (let i=0;i<3;i++) this.spawn('harvester','player');
     for (let i=0;i<this.cfg.startArmy;i++) this.spawn('tank','player');
     this.spawn('scavenger','player');
@@ -1046,7 +1112,7 @@ class Game {
     if (team==='player'){ const cc=this.ccOf('player'); if (cc){ ring(cc.x,cc.y,COL.parts,8,52,.5); floatText(cc.x,cc.y-cc.r-16, type.toUpperCase()+' Lv'+this.upg[team][type], COL.parts); } Audio2.place(); } }
   nearestNode(x,y){ let best=1e9,n=null; for (const nd of this.nodes){ if (nd.amt<=0) continue; const d=dist(x,y,nd.x,nd.y); if (d<best){best=d;n=nd;} } return n; }
   spawnNode(){ for (let tries=0;tries<80;tries++){ const x=rand(320,WORLD_W-320), y=rand(320,WORLD_H-320), [cx,cy]=this.grid.cellOf(x,y);
-      if (!this.grid.walk(cx,cy)) continue; let ok=true;
+      if (!this.grid.roomy(cx,cy)) continue; let ok=true;
       for (const nd of this.nodes) if (dist(x,y,nd.x,nd.y)<360){ ok=false; break; } if (!ok) continue;
       for (const b of this.buildings) if (dist(x,y,b.x,b.y)<320){ ok=false; break; } if (!ok) continue;
       const lvl=randi(3,5), mx=Math.max(1,Math.round(NODE_MAX[lvl]*this.cfg.nodeRichness)); this.nodes.push({x,y,r:18+lvl*2,amt:mx,max:mx,ph:rand(0,TAU),_show:5});
@@ -1059,7 +1125,7 @@ class Game {
     if (pcc && m && this.modifier!=='none') floatText(pcc.x, pcc.y-pcc.r-24, m.label.toUpperCase()+(m.note?' — '+m.note:''), COL.gold);
     if (this.modifier==='debrisStorm'){ const n=10+this.teams.length*4; for (let i=0;i<n;i++) this.dropWreck(); this.stormCd=40; } }
   dropWreck(){ for (let tr=0;tr<40;tr++){ const x=rand(300,WORLD_W-300), y=rand(300,WORLD_H-300), [cx,cy]=this.grid.cellOf(x,y);
-      if (!this.grid.walk(cx,cy)) continue; let ok=true;
+      if (!this.grid.roomy(cx,cy)) continue; let ok=true;
       for (const b of this.buildings) if (dist(x,y,b.x,b.y)<360){ ok=false; break; } if (!ok) continue;
       for (const rl of this.relays) if (dist(x,y,rl.x,rl.y)<200){ ok=false; break; } if (!ok) continue;
       this.wreckage.push(new Wreckage(x,y,rand(16,26),'dormant')); return true; }
@@ -1084,6 +1150,15 @@ class Game {
     if (type==='artillery' && !this.hasTech('player')) return;
     if (this.res.player<cost || this.parts.player<pcost) return; if (this.pop('player')>=this.popCap('player')) return;
     this.res.player-=cost; if (pcost) this.addParts('player',-pcost); this.queue.push({type,time,total:time}); if (tut.active) tut.f[type]=true; Audio2.build(); }
+  // ---- wreck hulls as obstacles ----
+  wreckIn(cx,cy){ return this.wreckage.find(w=>{ if (w.dead) return false; const c=this.grid.cellOf(w.x,w.y); return c[0]===cx&&c[1]===cy; })||null; }
+  hitWreck(w,dmg){ if (w.dead) return; w.hp-=dmg; if (w.hp>0) return;                // blasted apart: the lane opens now, but most of the salvage is lost
+    w.dead=true; if (w.blocks){ this.grid.unblock(w.x,w.y); w.blocks=false; } breakdownFx(w.x,w.y,1.1); for (let i=0,n=randi(2,4);i<n;i++) this.debris.push(new Debris(w.x,w.y,true)); }
+  blastWrecks(x,y,r,dmg){ for (const w of this.wreckage) if (!w.dead && dist(x,y,w.x,w.y)<=r) this.hitWreck(w,dmg); }
+  // open ground for an AI structure, on the side of the base facing (dir=1) or away from (dir=-1) the middle
+  aiSpot(cc,dir,d0,d1){ const base=Math.atan2(WORLD_H/2-cc.y,WORLD_W/2-cc.x)+(dir<0?Math.PI:0); let x=cc.x, y=cc.y;
+    for (let i=0;i<30;i++){ const a=base+rand(-1.25,1.25)*(1+i/20), d=rand(d0,d1); x=clamp(cc.x+Math.cos(a)*d,70,WORLD_W-70); y=clamp(cc.y+Math.sin(a)*d,70,WORLD_H-70);
+      if (this.grid.free(...this.grid.cellOf(x,y)) && !this.buildings.some(b=>dist(x,y,b.x,b.y)<b.r+34) && !this.nodes.some(n=>dist(x,y,n.x,n.y)<n.r+40)) break; } return [x,y]; }
   // structure placement
   structCost(type){ return STRUCT_COST[type]||120; }
   structParts(type){ return STRUCT_PARTS[type]||0; }
@@ -1108,9 +1183,9 @@ class Game {
       if (e.kind==='barrage'){ e.next-=dt; if (e.next<=0 && e.t>0){ e.next=0.22;
         const ang=rand(0,TAU), rr=rand(0,e.r), bx=clamp(e.x+Math.cos(ang)*rr,4,WORLD_W-4), by=clamp(e.y+Math.sin(ang)*rr,4,WORLD_H-4);
         explosion(bx,by,1.0); shake(0.10,bx,by);
-        for (const o of this.enemiesOf(e.team)) if (dist(bx,by,o.x,o.y)<70) this.damage(o,34,e.team,{building:o.kind==='cc'?0.4:1.3}); } } }   // cracks base structures; a CC is hardened, so it still takes an army
+        for (const o of this.enemiesOf(e.team)) if (dist(bx,by,o.x,o.y)<70) this.damage(o,34,e.team,{building:o.kind==='cc'?0.15:1.3}); this.blastWrecks(bx,by,70,34); } } }   // cracks base structures; a CC is hardened, so it still takes an army
     this.effects=this.effects.filter(e=>e.t>0); }
-  placeValid(wx,wy){ const [cx,cy]=this.grid.cellOf(wx,wy); if (!this.grid.walk(cx,cy)) return false;
+  placeValid(wx,wy){ const [cx,cy]=this.grid.cellOf(wx,wy); if (!this.grid.free(cx,cy)) return false;
     if (wx<70||wy<70||wx>WORLD_W-70||wy>WORLD_H-70) return false;
     for (const nd of this.nodes){ if (dist(wx,wy,nd.x,nd.y)<nd.r+44) return false; }
     for (const b of this.buildings){ if (dist(wx,wy,b.x,b.y)<b.r+36) return false; }
@@ -1203,10 +1278,11 @@ class Game {
       // Debris-Storm: periodic wreck surge that re-clogs the lanes (soft-capped so it can't runaway)
       if (this.modifier==='debrisStorm'){ this.stormCd-=dt; if (this.stormCd<=0){ this.stormCd=40;
         if (this.wreckage.length<60){ for (let i=0;i<3;i++) this.dropWreck(); const pcc=this.ccOf('player'); if (pcc) floatText(pcc.x,pcc.y-pcc.r-20,'⚠ DEBRIS SURGE',COL.dormant); } } }
-      // "scrapline collapse": after 4 min, Command Centers take ramping structural damage so no match stalemates forever
+      // "scrapline collapse": after SUDDEN_T, Command Centers take ramping structural damage so no match stalemates forever
       if (this.time>SUDDEN_T){ if (!this._sudden){ this._sudden=true; const pcc=this.ccOf('player'); if (pcc) floatText(pcc.x,pcc.y-pcc.r-20,'⚠ SCRAPLINE COLLAPSE',COL.fire); }
         const dps=(this.time-SUDDEN_T)*0.18;
-        const ccs=this.buildings.filter(b=>b.kind==='cc'&&!b.dead); for (const b of ccs){ b.hp-=dps*dt; b.hitFlash=Math.min(1,b.hitFlash+dt*1.5); }
+        const ccs=this.buildings.filter(b=>b.kind==='cc'&&!b.dead); for (const b of ccs){ b.hp-=dps*dt*(this.relays.some(r=>r.owner===b.team)?0.4:1);   // the relay shields its holder: map control breaks the tie
+          b.hitFlash=Math.min(1,b.hitFlash+dt*1.5); }
         if (ccs.every(b=>b.hp<=0)) this.endGame('draw',ccs.find(b=>b.team==='player'));   // nobody outlasted anybody
         for (const b of ccs) if (b.hp<=0) this.kill(b); }
       for (const k in this.abilityCd) if (this.abilityCd[k]>0) this.abilityCd[k]=Math.max(0,this.abilityCd[k]-dt);
@@ -1229,6 +1305,32 @@ class Game {
 }
 
 // ---------- rendering ----------
+// Trace the outline of every plateau once per match: loops of cell corners, straightened and chamfered into cut-metal shapes.
+function buildTerrainArt(grid){ const C=grid.cols+1, S=(x,y)=>grid.inb(x,y)&&grid.solid[grid.idx(x,y)]===1, next=new Map(), add=(x0,y0,x1,y1)=>{ const k=y0*C+x0; if (!next.has(k)) next.set(k,[]); next.get(k).push([x1,y1]); };
+  for (let y=0;y<grid.rows;y++) for (let x=0;x<grid.cols;x++){ if (!S(x,y)) continue; if (!S(x,y-1)) add(x,y,x+1,y); if (!S(x+1,y)) add(x+1,y,x+1,y+1); if (!S(x,y+1)) add(x+1,y+1,x,y+1); if (!S(x-1,y)) add(x,y+1,x,y); }
+  const path=new Path2D(), CUT=15;
+  for (const [k0,outs] of next) while (outs.length){ const sx=k0%C, sy=(k0/C)|0, loop=[[sx,sy]]; let [x,y]=outs.pop(), dx=x-sx, dy=y-sy;
+    while (x!==sx||y!==sy){ loop.push([x,y]); const o=next.get(y*C+x); let i=o.findIndex(n=>n[0]-x===-dy&&n[1]-y===dx); if (i<0) i=o.length-1;   // at a diagonal touch turn right, keeping the two blocks separate
+      const n=o.splice(i,1)[0]; dx=n[0]-x; dy=n[1]-y; [x,y]=n; }
+    const v=loop.filter((p,i)=>{ const a=loop[(i+loop.length-1)%loop.length], b=loop[(i+1)%loop.length]; return !((a[0]===p[0]&&p[0]===b[0])||(a[1]===p[1]&&p[1]===b[1])); });
+    v.forEach((p,i)=>{ const a=v[(i+v.length-1)%v.length], b=v[(i+1)%v.length], ux=Math.sign(a[0]-p[0]), uy=Math.sign(a[1]-p[1]), wx=Math.sign(b[0]-p[0]), wy=Math.sign(b[1]-p[1]), X=p[0]*CELL, Y=p[1]*CELL;
+      i?path.lineTo(X+ux*CUT,Y+uy*CUT):path.moveTo(X+ux*CUT,Y+uy*CUT); path.lineTo(X+wx*CUT,Y+wy*CUT); }); path.closePath(); }
+  // rooftop clutter on interior cells + a tiny map for the minimap
+  const deco=[]; for (let y=0;y<grid.rows;y++) for (let x=0;x<grid.cols;x++){ if (!S(x,y)) continue; const [wx,wy]=grid.center(x,y), r=Math.random();
+    if (r<0.16) deco.push({x:wx,y:wy,k:'vent',a:randi(0,1)}); else if (r<0.24) deco.push({x:wx+rand(-8,8),y:wy+rand(-8,8),k:'lamp',ph:rand(0,TAU)}); else if (r<0.42) deco.push({x:wx,y:wy,k:'plate',w:rand(14,30),h:rand(10,24)}); }
+  const mini=document.createElement('canvas'); mini.width=grid.cols; mini.height=grid.rows; const mx=mini.getContext('2d'); mx.fillStyle='#5a719c'; for (let y=0;y<grid.rows;y++) for (let x=0;x<grid.cols;x++) if (S(x,y)) mx.fillRect(x,y,1,1);
+  return { path, deco, mini }; }
+const ROCK={ side:'#0a101f', top:'#18223a', rim:'rgba(150,180,235,.10)', edge:'#6f8fc9' };   // neutral steel — never a team colour
+function drawTerrain(){ const A=G.terrainArt; if (!A) return; ctx.save(); ctx.lineJoin='round';
+  ctx.translate(0,13); ctx.fillStyle='rgba(0,0,0,.42)'; ctx.fill(A.path);                                   // shadow on the floor
+  ctx.translate(0,-6); ctx.fillStyle=ROCK.side; ctx.fill(A.path); ctx.strokeStyle='rgba(111,143,201,.28)'; ctx.lineWidth=1.5; ctx.stroke(A.path);   // wall face
+  ctx.translate(0,-13); ctx.fillStyle=ROCK.top; ctx.fill(A.path);
+  ctx.save(); ctx.clip(A.path); ctx.strokeStyle=ROCK.rim; ctx.lineWidth=18; ctx.stroke(A.path);                // bevelled rim
+  for (const d of A.deco){ if (!onScreen(d.x,d.y,30)) continue;
+    if (d.k==='vent'){ ctx.fillStyle='rgba(6,10,20,.75)'; for (let i=-1;i<=1;i++) d.a?ctx.fillRect(d.x-10,d.y+i*6-1.5,20,3):ctx.fillRect(d.x+i*6-1.5,d.y-10,3,20); }
+    else if (d.k==='plate'){ ctx.strokeStyle='rgba(140,170,225,.16)'; ctx.lineWidth=1; ctx.strokeRect(d.x-d.w/2,d.y-d.h/2,d.w,d.h); }
+    else { ctx.fillStyle='rgba(255,190,110,'+(0.25+0.55*Math.max(0,Math.sin(G.time*1.6+d.ph))).toFixed(2)+')'; ctx.fillRect(d.x-1.5,d.y-1.5,3,3); } }
+  ctx.restore(); ctx.strokeStyle=ROCK.edge; ctx.lineWidth=1.8; ctx.stroke(A.path); ctx.restore(); }
 function drawBackground(){ const x0=Math.max(0,Math.floor(cam.x/CELL)*CELL), x1=Math.min(WORLD_W,cam.x+W), y0=Math.max(0,Math.floor(cam.y/CELL)*CELL), y1=Math.min(WORLD_H,cam.y+H);
   // faint minor grid
   ctx.strokeStyle='rgba(70,120,180,0.05)'; ctx.lineWidth=1; ctx.beginPath();
@@ -1299,7 +1401,7 @@ function postFX(){ if(FX_OFF||!canvas.width) return; try{ _ensureFX();
 function render(){ ctx.setTransform(DPR,0,0,DPR,0,0);
   const bg=ctx.createRadialGradient(W*0.5,H*0.45,80,W*0.5,H*0.5,Math.max(W,H)*0.85); bg.addColorStop(0,'#0a1020'); bg.addColorStop(1,'#04060d'); ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
   const s=trauma*trauma, shx=(Math.random()*2-1)*16*s, shy=(Math.random()*2-1)*16*s; ctx.save(); ctx.translate(-cam.x+shx,-cam.y+shy);
-  drawBackground(); drawDecals();
+  drawBackground(); drawDecals(); drawTerrain();
   for (const rl of G.relays) if (onScreen(rl.x,rl.y)) drawRelay(rl);
   for (const nd of G.nodes) if (seen(nd.x,nd.y)&&onScreen(nd.x,nd.y)) drawNode(nd);
   for (const d of G.debris) if (seen(d.x,d.y)&&onScreen(d.x,d.y)) d.draw();
@@ -1321,6 +1423,7 @@ function drawMinimap(){ const mw=Math.round(Math.min(196, W*0.34)), mh=Math.roun
   ctx.fillStyle='rgba(6,10,20,0.82)'; ctx.fillRect(mx,my,mw,mh); const kx=mw/fogCols, ky=mh/fogRows;
   for (let cy=0;cy<fogRows;cy++) for (let cx=0;cx<fogCols;cx++){ const st=fog[cy*fogCols+cx]; if (st===0) continue; ctx.fillStyle=st===2?'rgba(40,72,92,0.55)':'rgba(22,34,48,0.5)'; ctx.fillRect(mx+cx*kx,my+cy*ky,kx+1,ky+1); }
   const sx=mw/WORLD_W, sy=mh/WORLD_H;
+  if (G.terrainArt){ ctx.globalAlpha=.7; ctx.imageSmoothingEnabled=false; ctx.drawImage(G.terrainArt.mini,mx,my,G.grid.cols*CELL*sx,G.grid.rows*CELL*sy); ctx.imageSmoothingEnabled=true; ctx.globalAlpha=1; }
   for (const nd of G.nodes){ if (nd.amt<=0||!seen(nd.x,nd.y)) continue; ctx.fillStyle=COL.gold; ctx.fillRect(mx+nd.x*sx-1.5,my+nd.y*sy-1.5,3,3); }
   for (const rl of G.relays){ ctx.fillStyle=rl.owner?teamCol(rl.owner):'#9fb2c9'; ctx.fillRect(mx+rl.x*sx-3,my+rl.y*sy-3,6,6); }
   for (const u of G.units){ if (u.team==='player'){ ctx.fillStyle=COL.player; ctx.fillRect(mx+u.x*sx-1,my+u.y*sy-1,2.4,2.4); } else if (visible(u.x,u.y)){ ctx.fillStyle=teamCol(u.team); ctx.fillRect(mx+u.x*sx-1,my+u.y*sy-1,2.4,2.4); } }
@@ -1388,6 +1491,7 @@ const CFG_DEFAULTS = {
   startArmy: 2,               // player starting tanks
   fog: true,                  // fog-of-war on/off
   placement: 'symmetric',     // 'symmetric' | 'random'
+  terrain: 'random',          // 'random' | 'canyon' | 'fortress' | 'ruins' | 'open'
   nodeCount: 7,               // number of resource nodes at start
   modifier: 'none',           // run modifier: none | scrapRich | debrisStorm | eliteAI
 };
@@ -1541,6 +1645,7 @@ bindGroup('data-cfgdiff', String, v=>{ CFG.diff=v; syncCfgUI(); });
 bindGroup('data-cfgais',  Number, v=>{ CFG.numAIs=v; });
 bindGroup('data-cfgfog',  Number, v=>{ CFG.fog=!!v; });
 bindGroup('data-cfgplace',String, v=>{ CFG.placement=v; });
+bindGroup('data-cfgterr', String, v=>{ CFG.terrain=v; });
 bindGroup('data-cfgmod',  String, v=>{ CFG.modifier=v; });
 // push CFG -> controls (called when opening the setup screen)
 function syncCfgUI(){
@@ -1549,7 +1654,7 @@ function syncCfgUI(){
     el.value=val; out.textContent=fmt(el.value); }
   const dv=DIFF[CFG.diff].aiRes, ares=(CFG.aiRes==null)?dv:CFG.aiRes; $id('cfgARes').value=ares; $id('cfgAResV').textContent=(CFG.aiRes==null)?'preset':(''+ares);
   const setGroup=(attr,val)=>{ for (const b of document.querySelectorAll('.mbtn['+attr+']')) b.classList.toggle('sel', b.getAttribute(attr)===String(val)); };
-  setGroup('data-cfgdiff', CFG.diff); setGroup('data-cfgais', CFG.numAIs); setGroup('data-cfgfog', CFG.fog?1:0); setGroup('data-cfgplace', CFG.placement); setGroup('data-cfgmod', CFG.modifier||'none');
+  setGroup('data-cfgdiff', CFG.diff); setGroup('data-cfgais', CFG.numAIs); setGroup('data-cfgfog', CFG.fog?1:0); setGroup('data-cfgplace', CFG.placement); setGroup('data-cfgterr', CFG.terrain||'random'); setGroup('data-cfgmod', CFG.modifier||'none');
 }
 $id('btnStart').addEventListener('click',e=>{ e.currentTarget.blur(); if (appState!=='menu') return; syncCfgUI(); setState('settings'); });
 $id('btnSetupBack').addEventListener('click',e=>{ e.currentTarget.blur(); if (appState!=='settings') return; setState('menu'); });
