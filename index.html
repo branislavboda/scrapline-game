@@ -113,6 +113,13 @@
   .abtn .an{font-weight:700;font-size:12px}
   .abtn .ac{float:right;color:var(--parts);font-weight:700;font-size:11px;margin-top:1px}
   .abtn .acd{position:absolute;left:0;top:0;height:100%;width:0%;background:rgba(4,8,18,.7);pointer-events:none;transition:width .12s linear}
+  /* control groups + battle alerts */
+  #groups{position:absolute;top:124px;left:16px;display:flex;gap:6px;pointer-events:auto;z-index:5}
+  .gchip{cursor:pointer;background:rgba(10,16,32,.72);border:1px solid rgba(63,233,255,.25);border-radius:8px;padding:3px 9px;font-size:11px;font-weight:700;color:var(--muted)}
+  .gchip b{color:var(--cyan);margin-right:5px} .gchip.on{border-color:var(--cyan);color:var(--ink);box-shadow:0 0 12px rgba(63,233,255,.3)}
+  #alert{position:absolute;top:58px;left:50%;transform:translateX(-50%);pointer-events:auto;cursor:pointer;z-index:6;white-space:nowrap;background:rgba(24,8,16,.86);border:1px solid var(--red);border-radius:10px;
+    padding:8px 16px;font-size:13px;font-weight:800;letter-spacing:1.5px;color:#ffd9e1;box-shadow:0 0 24px rgba(255,71,110,.35);transition:opacity .25s}
+  #alert i{font-style:normal;font-weight:700;font-size:10px;color:var(--muted);margin-left:12px;letter-spacing:1px} #alert.gold{border-color:var(--gold);color:#fff0c4;background:rgba(26,20,8,.86);box-shadow:0 0 24px rgba(255,210,59,.3)} #alert.hidden{opacity:0;pointer-events:none}
   /* first-run onboarding coach */
   #tut{position:absolute;bottom:150px;left:50%;transform:translateX(-50%);max-width:min(560px,90vw);display:flex;align-items:center;gap:12px;pointer-events:auto;z-index:6;
     background:rgba(10,16,32,.92);border:1px solid rgba(63,233,255,.45);border-radius:12px;padding:10px 14px;backdrop-filter:blur(6px);box-shadow:0 0 26px rgba(63,233,255,.22)}
@@ -163,6 +170,7 @@
     #top{gap:8px} .pill{padding:5px 9px} .pill b{font-size:16px} .pill small{font-size:8px;letter-spacing:1px}
     #ctrls{top:auto;bottom:92px;right:10px} .icbtn{width:34px;height:34px}
     #bar{gap:7px;bottom:10px} .btn{min-width:0;padding:7px 9px} .btn .ds{display:none} .btn .nm{font-size:12px} .btn .ct{font-size:11px}
+    #groups{top:98px;left:10px} #alert{top:130px;font-size:11px;padding:6px 10px;letter-spacing:.5px} #alert i{display:none}
     #smenu{bottom:72px;gap:6px} #prod{width:168px;left:10px;bottom:10px}
     #abilities{top:58px;left:10px;gap:6px} .abtn{min-width:0;padding:6px 8px} .abtn .an{display:none} .abtn .ac{float:none;margin-left:4px}
     .mlabel{width:100%;text-align:center}
@@ -187,17 +195,17 @@
     <div class="sgroup build">
       <div class="sglabel">⌂ BUILD STRUCTURES</div>
       <div class="sgbtns">
-        <button class="btn" data-struct="turret"><span class="k">1</span><span class="nm">Turret</span><span class="ct">100</span><span class="ds">auto-fires · defends base</span></button>
-        <button class="btn" data-struct="silo"><span class="k">2</span><span class="nm">Silo</span><span class="ct">120</span><span class="ds">+10 unit cap</span></button>
+        <button class="btn" data-struct="turret"><span class="k">X</span><span class="nm">Turret</span><span class="ct">100</span><span class="ds">auto-fires · defends base</span></button>
+        <button class="btn" data-struct="silo"><span class="k">C</span><span class="nm">Silo</span><span class="ct">120</span><span class="ds">+10 unit cap</span></button>
         <button class="btn" data-struct="foundry"><span class="k">F</span><span class="nm">Foundry</span><span class="ct">160</span><span class="ds">unlocks Artillery</span></button>
       </div>
     </div>
     <div class="sgroup upg">
       <div class="sglabel">▲ RESEARCH UPGRADES<span class="sgnote">all tanks &amp; turrets · researches over time</span></div>
       <div class="sgbtns">
-        <button class="btn ubtn" data-upg="range"><span class="k">3</span><span class="nm">Range</span><span class="ct"></span><span class="ds"></span><span class="ufill"></span></button>
-        <button class="btn ubtn" data-upg="armor"><span class="k">4</span><span class="nm">Armor</span><span class="ct"></span><span class="ds"></span><span class="ufill"></span></button>
-        <button class="btn ubtn" data-upg="power"><span class="k">5</span><span class="nm">Firepower</span><span class="ct"></span><span class="ds"></span><span class="ufill"></span></button>
+        <button class="btn ubtn" data-upg="range"><span class="k">U</span><span class="nm">Range</span><span class="ct"></span><span class="ds"></span><span class="ufill"></span></button>
+        <button class="btn ubtn" data-upg="armor"><span class="k">I</span><span class="nm">Armor</span><span class="ct"></span><span class="ds"></span><span class="ufill"></span></button>
+        <button class="btn ubtn" data-upg="power"><span class="k">O</span><span class="nm">Firepower</span><span class="ct"></span><span class="ds"></span><span class="ufill"></span></button>
       </div>
     </div>
   </div>
@@ -218,6 +226,8 @@
     <button class="abtn" data-abil="repair"><span class="ak">W</span><span class="an">Repair</span><span class="ac">45◆</span><span class="acd"></span></button>
     <button class="abtn" data-abil="scan"><span class="ak">E</span><span class="an">Scan</span><span class="ac">15◆</span><span class="acd"></span></button>
   </div>
+  <div id="groups"></div>
+  <div id="alert" class="hidden"><span id="alertmsg"></span><i>SPACE ▸ LOOK</i></div>
   <div id="tut" class="hidden"><span id="tutstep">1/5</span><span id="tuttext"></span><button id="tutskip">Skip ▸</button></div>
   <div id="over" class="hidden"><div class="obox"><h1 id="omsg">VICTORY</h1><div id="osub"></div><div id="ostats"></div><button id="restart">NEW BATTLE</button></div></div>
   <div id="menu">
@@ -229,12 +239,13 @@
         <button class="mbtn" data-mode="mp" disabled>2-Player · 2 devices<i>coming soon</i></button>
       </div>
       <div class="leg">
-        <span><b>Drag</b> select · <b>Double-click</b> all tanks · <b>Right-click</b> move / attack / clear / repair</span>
-        <span><b>Arrows</b> / screen-edge / <b>minimap</b> scroll · <b>Esc</b> cancel · <b>P</b> pause</span>
-        <span>Select your <b>Command Center</b> to build Turrets &amp; Silos and buy tank upgrades</span>
-        <span><b>H</b> Harvester · <b>T</b> Tank · <b>S</b> Scavenger · <b>B</b> overclock production</span>
-        <span><b>Q</b> Barrage · <b>W</b> Repair · <b>E</b> Scan — abilities (cost parts, click a target) · CC right-click sets <b>rally</b></span>
-        <span>Scavengers clear debris for <b>scrap + parts</b>; parts repair units and rush builds</span>
+        <span><b>Drag</b> select · <b>Double-click</b> whole army · <b>Right-click</b> attack-move / attack / clear / repair (also on the minimap)</span>
+        <span><b>Arrows</b> / screen-edge / <b>minimap</b> scroll · <b>Wheel</b> or <b>+ −</b> zoom · <b>Esc</b> cancel · <b>P</b> pause</span>
+        <span><b>Ctrl/Alt + 1–9</b> make a group · <b>Shift + 1–9</b> add to it · <b>1–9</b> select, twice to look · <b>Space</b> jump to the last alert</span>
+        <span>Select your <b>Command Center</b>: <b>X</b> Turret · <b>C</b> Silo · <b>F</b> Foundry · <b>U I O</b> upgrades · right-click sets the <b>rally</b> point</span>
+        <span><b>H</b> Harvester · <b>T</b> Tank · <b>R</b> Raider · <b>A</b> Artillery · <b>S</b> Scavenger · <b>B</b> overclock production</span>
+        <span><b>Q</b> Barrage · <b>W</b> Repair · <b>E</b> Scan — abilities (cost parts, click a target you can see)</span>
+        <span>Wrecks <b>plug lanes</b>: shoot through them, or send Scavengers to clear them for <b>scrap + parts</b></span>
       </div>
       <div class="mstart"><button id="btnResume" class="hidden">RESUME MATCH</button><button id="btnStart">SET UP MATCH ▸</button></div>
     </div>
@@ -293,11 +304,13 @@
   <div id="pause"><div class="obox"><h1>PAUSED</h1><div class="prow2"><button id="btnResume2">RESUME</button><button id="btnQuit">QUIT TO MENU</button></div></div></div>
   <div id="help" class="hidden"><div class="obox"><h1 class="hh">CONTROLS</h1>
     <div class="leg">
-      <span><b>Drag</b> select · <b>Double-click</b> all tanks · <b>Right-click</b> move / attack / clear / repair</span>
-      <span><b>Arrows</b> / screen-edge / <b>minimap</b> scroll · <b>Esc</b> cancel · <b>P</b> pause</span>
-      <span>Select your <b>Command Center</b> to build Turrets &amp; Silos and buy tank upgrades</span>
-      <span><b>H</b> Harvester · <b>T</b> Tank · <b>S</b> Scavenger · <b>B</b> overclock production</span>
-      <span>Scavengers clear debris for <b>scrap + parts</b>; parts repair units and rush builds</span>
+      <span><b>Drag</b> select · <b>Double-click</b> whole army · <b>Right-click</b> attack-move / attack / clear / repair (also on the minimap)</span>
+      <span><b>Arrows</b> / screen-edge / <b>minimap</b> scroll · <b>Wheel</b> or <b>+ −</b> zoom · <b>Esc</b> cancel · <b>P</b> pause</span>
+        <span><b>Ctrl/Alt + 1–9</b> make a group · <b>Shift + 1–9</b> add to it · <b>1–9</b> select, twice to look · <b>Space</b> jump to the last alert</span>
+      <span>Select your <b>Command Center</b>: <b>X</b> Turret · <b>C</b> Silo · <b>F</b> Foundry · <b>U I O</b> upgrades · right-click sets the <b>rally</b> point</span>
+      <span><b>H</b> Harvester · <b>T</b> Tank · <b>R</b> Raider · <b>A</b> Artillery · <b>S</b> Scavenger · <b>B</b> overclock production</span>
+      <span><b>Q</b> Barrage · <b>W</b> Repair · <b>E</b> Scan — abilities (cost parts, click a target you can see)</span>
+      <span>Wrecks <b>plug lanes</b>: shoot through them, or send Scavengers to clear them for <b>scrap + parts</b></span>
     </div>
     <button id="btnHelpClose">CLOSE</button></div></div>
 </div>
@@ -395,16 +408,20 @@ const Audio2 = (() => {
   function tone(freq, dur, type, gain, slideTo){ const a=ensure(); if(!a||!master) return;
     const o=a.createOscillator(), g=a.createGain(); o.type=type||'sine'; o.frequency.value=freq;
     if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, a.currentTime+dur);
-    g.gain.value=gain; g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime+dur);
+    g.gain.value=Math.max(0.0002,gain*amp); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime+dur);
     o.connect(g).connect(master); o.start(); o.stop(a.currentTime+dur); }
   function noise(dur, gain, lpStart, lpEnd){ const a=ensure(); if(!a||!master) return;
     const n=Math.floor(a.sampleRate*dur), buf=a.createBuffer(1,n,a.sampleRate), d=buf.getChannelData(0);
     for (let i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n);
     const src=a.createBufferSource(); src.buffer=buf; const lp=a.createBiquadFilter(); lp.type='lowpass';
     lp.frequency.setValueAtTime(lpStart,a.currentTime); lp.frequency.exponentialRampToValueAtTime(lpEnd,a.currentTime+dur);
-    const g=a.createGain(); g.gain.value=gain; g.gain.exponentialRampToValueAtTime(0.0001,a.currentTime+dur);
+    const g=a.createGain(); g.gain.value=Math.max(0.0002,gain*amp); g.gain.exponentialRampToValueAtTime(0.0001,a.currentTime+dur);
     src.connect(lp).connect(g).connect(master); src.start(); }
-  return {
+  let amp=1; const last={};   // amp scales the next effect only (see near)
+  const api = {
+    // positional sound: full volume on screen, fading out past its edge, silent under fog (so you never hear what you can't see)
+    near(x,y){ if (typeof G==='undefined'||!G||!VW) return api; const dx=Math.max(0,Math.abs(x-cam.x-VW/2)-VW/2), dy=Math.max(0,Math.abs(y-cam.y-VH/2)-VH/2); amp=inSight(x,y)?clamp(1-Math.hypot(dx,dy)/900,0,1)*clamp(0.55+cam.z*0.4,0.6,1):0; return api; },
+    alert(){ tone(880,0.16,'square',0.05,660); setTimeout(()=>tone(880,0.2,'square',0.05,560),190); },
     shot(){ tone(420,0.09,'square',0.05,120); },
     boom(s=1){ noise(0.45*s,0.32,1400,60); tone(90,0.4,'sine',0.16,30); },
     clank(){ tone(150,0.16,'square',0.10,52); noise(0.2,0.12,800,120); tone(220,0.1,'triangle',0.05,90); },
@@ -422,6 +439,8 @@ const Audio2 = (() => {
       if (mNext<now) mNext=now;   // catch up after a stall/tab-throttle
       while (mNext < now+0.25){ mstep(mNext,mStep); mNext+=BEAT; mStep++; } }
   };
+  for (const k of ['shot','boom','hit','clank']){ const f=api[k]; api[k]=(...a)=>{ const now=performance.now(), v=amp; if (v>0.02 && now-(last[k]||0)>32){ last[k]=now; f(...a); } amp=1; }; }   // battle sounds: at most one of a kind per 32 ms, so a big fight doesn't clip
+  return api;
 })();
 
 // ---------- grid + A* ----------
@@ -536,7 +555,7 @@ function beam(x,y,x2,y2,col,w){ emit({k:'beam',x,y,x2,y2,col,w,life:.24,max:.24}
 function wash(x,y,sz,life,col){ emit({k:'wash',x,y,sz,life,max:life,col}); }
 function flash(x,y,sz,life,col){ emit({k:'flash',x,y,sz,life,max:life,col}); }
 function explosion(x,y,scale=1){
-  Audio2.boom(scale);
+  Audio2.near(x,y).boom(scale);
   flash(x,y,Math.min(54,34*scale),0.14,COL.fireHot); wash(x,y,95*scale,0.55,COL.fire);   // hard core, then light washing over the ground
   ring(x,y,COL.fireHot,6*scale,64*scale,0.45); ring(x,y,COL.fire,2,30*scale,0.3);
   for (let i=0,n=randi(16,26);i<n;i++){ const a=rand(0,TAU); spark(x,y,a,rand(80,360)*scale,rand(.3,.7),Math.random()<.5?COL.fireHot:COL.fire); }
@@ -546,7 +565,7 @@ function explosion(x,y,scale=1){
   addScorch(x,y,22*scale); shake(0.34*scale, x, y);
 }
 function breakdownFx(x,y,scale=1){
-  Audio2.clank();
+  Audio2.near(x,y).clank();
   for (let i=0,n=randi(6,10);i<n;i++){ const a=rand(0,TAU); spark(x,y,a,rand(40,150)*scale,rand(.3,.6),COL.ember); }
   for (let i=0;i<4;i++) smoke(x+rand(-8,8),y+rand(-8,8),rand(12,20)*scale,rand(1,1.8));
   flash(x,y,12*scale,0.1,COL.dormant); addScorch(x,y,16*scale); shake(0.12*scale, x, y);
@@ -651,7 +670,7 @@ class Turret extends Entity {
     if (this.target && !this.target.dead){ const a=Math.atan2(this.target.y-this.y,this.target.x-this.x); this.turret=lerpAngle(this.turret,a,Math.min(1,dt*7));
       if (this.cd<=0 && Math.abs(angNorm(a-this.turret))<0.2){ this.cd=this.fireRate; this.recoil=1;
         const tx=this.x+Math.cos(this.turret)*(this.r+6), ty=this.y+Math.sin(this.turret)*(this.r+6);
-        G.projectiles.push(new Shell(tx,ty,this.turret,this.team,this.dmg,this.target,this.bonusVs,0,this)); muzzle(tx,ty,this.turret,teamCol(this.team),G.projectiles[G.projectiles.length-1].kind); Audio2.shot(); } } }
+        G.projectiles.push(new Shell(tx,ty,this.turret,this.team,this.dmg,this.target,this.bonusVs,0,this)); muzzle(tx,ty,this.turret,teamCol(this.team),G.projectiles[G.projectiles.length-1].kind); Audio2.near(this.x,this.y).shot(); } } }
   draw(){ const c=teamCol(this.team), d=teamDark(this.team); const up=(G.upg&&G.upg[this.team])||{range:0,armor:0,power:0}; ctx.save(); ctx.translate(this.x,this.y);
     ctx.shadowColor=c; ctx.shadowBlur=12; ctx.fillStyle=d; ctx.strokeStyle=c; ctx.lineWidth=2; poly(0,0,this.r,8,0.4); ctx.fill(); ctx.stroke(); ctx.shadowBlur=0;
     poly(0,0,this.r,8,0.4); const tg=ctx.createLinearGradient(0,-this.r,0,this.r); tg.addColorStop(0,'rgba(235,250,255,.16)'); tg.addColorStop(.5,'rgba(255,255,255,0)'); ctx.fillStyle=tg; ctx.fill();   // top-light
@@ -735,7 +754,7 @@ class CombatUnit extends Unit {
     if (t && !t.dead){ const a=Math.atan2(t.y-this.y,t.x-this.x); this.turret=lerpAngle(this.turret,a,Math.min(1,dt*8));
       if (eng && this.cd<=0 && !(this.breakOff && this.cls==='siege') && Math.abs(angNorm(a-this.turret))<0.18){ this.cd=this.fireRate; this.recoil=1;
         const tx=this.x+Math.cos(this.turret)*(this.r+10), ty=this.y+Math.sin(this.turret)*(this.r+10);
-        G.projectiles.push(new Shell(tx,ty,this.turret,this.team,this.dmg,t,this.bonusVs,this.splash||0,this)); muzzle(tx,ty,this.turret,teamCol(this.team),G.projectiles[G.projectiles.length-1].kind); Audio2.shot(); }
+        G.projectiles.push(new Shell(tx,ty,this.turret,this.team,this.dmg,t,this.bonusVs,this.splash||0,this)); muzzle(tx,ty,this.turret,teamCol(this.team),G.projectiles[G.projectiles.length-1].kind); Audio2.near(this.x,this.y).shot(); }
     } else this.turret=lerpAngle(this.turret,this.angle,Math.min(1,dt*3)); }
 }
 class Tank extends CombatUnit {
@@ -922,7 +941,7 @@ class Shell {
     if (this.splash>0){ explosion(this.x,this.y,0.85); for (const o of G.enemiesOf(this.team)) if (dist(this.x,this.y,o.x,o.y)<=this.splash) G.damage(o,this.dmg,this.team,this.bonusVs,this.owner); G.blastWrecks(this.x,this.y,this.splash,this.dmg); return; }
     if (this.kind==='rail'){ this.x=e.x+rand(-3,3); this.y=e.y+rand(-3,3); } this.trail();
     const heavy=this.kind==='rail', c=teamCol(this.team), back=Math.atan2(-this.vy,-this.vx); flash(this.x,this.y,heavy?17:9,.13,heavy?COL.fireHot:c);
-    for (let i=0,n=heavy?9:4;i<n;i++) spark(this.x,this.y,back+rand(-1,1),rand(80,heavy?300:190),rand(.15,.35),heavy?COL.fireHot:c); Audio2.hit();
+    for (let i=0,n=heavy?9:4;i<n;i++) spark(this.x,this.y,back+rand(-1,1),rand(80,heavy?300:190),rand(.15,.35),heavy?COL.fireHot:c); Audio2.near(this.x,this.y).hit();
     if (e.kind==='wreck'){ G.hitWreck(e,this.dmg); return; }
     G.damage(e,this.dmg,this.team,this.bonusVs,this.owner); addScorch(this.x,this.y,5); }
   draw(){ const c=teamCol(this.team); ctx.save();
@@ -1116,7 +1135,7 @@ class Game {
     }
     this.over=false; this.winner=null; this.time=0; this.placing=null; this._centered=false; this.threat={};
     this.aiming=null; this.abilityCd={}; for (const k in ABILITIES) this.abilityCd[k]=0; this.effects=[];
-    this.fogCd=0; this.ais = this.aiTeams.map(t=>new AI(dd,t));
+    this.fogCd=0; this.pings=[]; this.alertAt={}; this.banner=null; this.lastPick=null; this.ais = this.aiTeams.map(t=>new AI(dd,t));
     this.queue=[]; this.boost=false; this.stats={built:0,lost:0,scrapScav:0,partsScav:0};
     const rich = this.modifier==='scrapRich';
     const { ccs, nodes } = layoutMap({ numTeams:this.teams.length, nodeCount:this.cfg.nodeCount+(rich?4:0),
@@ -1196,6 +1215,21 @@ class Game {
     if (type==='artillery' && !this.hasTech('player')) return;
     if (this.res.player<cost || this.parts.player<pcost) return; if (this.pop('player')>=this.popCap('player')) return;
     this.res.player-=cost; if (pcost) this.addParts('player',-pcost); this.queue.push({type,time,total:time}); if (tut.active) tut.f[type]=true; Audio2.build(); }
+  // ---- battle alerts: banner + minimap ping + sound for things happening off screen ----
+  alert(kind,msg,x,y,cool,gold){ if (this.over || this.time<(this.alertAt[kind]||0)) return; this.alertAt[kind]=this.time+cool; this.pings.push({x,y,at:this.time,gold}); if (this.pings.length>6) this.pings.shift();
+    this.banner={msg,x,y,gold,until:this.time+5}; this.jumpTo={x,y}; Audio2.alert(); }
+  underFire(e){ const kind=e.cls==='building'?'base':e instanceof CombatUnit?'army':'workers'; if (this.time<(this.alertAt[kind]||0)) return;
+    if (onScreen(e.x,e.y,-30)){ this.alertAt[kind]=this.time+4; return; }                                                     // already looking at it
+    if (kind==='army' && this.banner && this.time<this.banner.until) return;                                                  // a skirmish never covers up a base alert
+    this.alert(kind,{base:'BASE UNDER ATTACK',workers:'WORKERS UNDER ATTACK',army:'ARMY IN COMBAT'}[kind],e.x,e.y,kind==='army'?20:12,kind==='army'); }
+  jumpAlert(){ const t=this.jumpTo||this.ccOf('player'); if (t){ lookAt(t.x,t.y); ring(t.x,t.y,COL.player,10,70,.5); } if (this.banner) this.banner.until=0; }
+  // ---- control groups: membership lives on the unit (u.grp), so dead units drop out by themselves ----
+  group(n){ return [...this.units,...this.buildings].filter(u=>u.team==='player'&&!u.dead&&u.grp===n); }
+  setGroup(n,add){ const sel=[...this.selected].filter(u=>u.team==='player'&&!u.dead); if (!sel.length) return; if (!add) for (const u of this.group(n)) u.grp=0;
+    for (const u of sel){ u.grp=n; ring(u.x,u.y,COL.player,3,u.r+12,.35); } Audio2.select(); }
+  pickGroup(n){ const g=this.group(n); if (!g.length) return; const now=performance.now(), again=this.lastPick&&this.lastPick.n===n&&now-this.lastPick.at<450; this.lastPick={n,at:now};
+    this.selected.clear(); for (const u of g) this.selected.add(u); Audio2.select();
+    if (again){ let x=0,y=0; for (const u of g){ x+=u.x/g.length; y+=u.y/g.length; } const c=g.reduce((p,u)=>dist(u.x,u.y,x,y)<dist(p.x,p.y,x,y)?u:p); lookAt(c.x,c.y); } }   // centre on the unit in the thick of it, not on empty ground between two halves
   // ---- wreck hulls as obstacles ----
   wreckIn(cx,cy){ return this.wreckage.find(w=>{ if (w.dead) return false; const c=this.grid.cellOf(w.x,w.y); return c[0]===cx&&c[1]===cy; })||null; }
   hitWreck(w,dmg){ if (w.dead) return; w.hp-=dmg; if (w.hp>0) return;                // blasted apart: the lane opens now, but most of the salvage is lost
@@ -1245,7 +1279,7 @@ class Game {
     const bt={turret:8,foundry:12,silo:6}[type]||8;   // construction time (s); building is inert + attackable until done
     b.built=false; b.buildTime=bt; b.buildT=bt; b.buildStartHp=Math.max(1,Math.round(b.maxhp*0.15)); b.hp=b.buildStartHp;
     this.buildings.push(b); Audio2.place(); ring(x,y,teamCol(team),6,46,.5); flash(x,y,20,.2,teamCol(team)); return b; }
-  damage(e,dmg,fromTeam,bonusVs,attacker){ if (e.dead) return; if (bonusVs && bonusVs[e.cls]) dmg*=bonusVs[e.cls]; e.hp-=dmg; e.hitFlash=1; floatText(e.x+rand(-6,6),e.y-e.r-4,Math.round(dmg),teamCol(fromTeam),true);
+  damage(e,dmg,fromTeam,bonusVs,attacker){ if (e.dead) return; if (bonusVs && bonusVs[e.cls]) dmg*=bonusVs[e.cls]; e.hp-=dmg; e.hitFlash=1; if (e.team==='player' && fromTeam!=='player') this.underFire(e); floatText(e.x+rand(-6,6),e.y-e.r-4,Math.round(dmg),teamCol(fromTeam),true);
     if (fromTeam && e.team && fromTeam!==e.team) this.threat[e.team]=fromTeam;   // remember our last aggressor (AI retaliation)
     if (e.hp<=0){ if (attacker && attacker instanceof CombatUnit && !attacker.dead && attacker!==e){ attacker.kills++; this.promote(attacker); } this.kill(e); } }
   promote(u){ const want = u.kills>=9?3 : u.kills>=5?2 : u.kills>=2?1 : 0;
@@ -1324,6 +1358,7 @@ class Game {
       if (this.modifier==='debrisStorm'){ this.stormCd-=dt; if (this.stormCd<=0){ this.stormCd=40;
         if (this.wreckage.length<60){ for (let i=0;i<3;i++) this.dropWreck(); const pcc=this.ccOf('player'); if (pcc) floatText(pcc.x,pcc.y-pcc.r-20,'⚠ DEBRIS SURGE',COL.dormant); } } }
       // "scrapline collapse": after SUDDEN_T, Command Centers take ramping structural damage so no match stalemates forever
+      if (this.time>SUDDEN_T-45){ const rl=this.relays[0]||this.ccOf('player'); this.alert('soon','COLLAPSE IN 45 s — THE RELAY SHIELDS ITS HOLDER',rl.x,rl.y,1e9,true); if (this.time>SUDDEN_T) this.alert('now','SCRAPLINE COLLAPSE — COMMAND CENTERS ARE DECAYING',rl.x,rl.y,1e9); }
       if (this.time>SUDDEN_T){ if (!this._sudden){ this._sudden=true; const pcc=this.ccOf('player'); if (pcc) floatText(pcc.x,pcc.y-pcc.r-20,'⚠ SCRAPLINE COLLAPSE',COL.fire); }
         const dps=(this.time-SUDDEN_T)*0.18;
         const ccs=this.buildings.filter(b=>b.kind==='cc'&&!b.dead); for (const b of ccs){ b.hp-=dps*dt*(this.relays.some(r=>r.owner===b.team)?0.4:1);   // the relay shields its holder: map control breaks the tie
@@ -1341,7 +1376,7 @@ class Game {
     const teams=Object.keys(near);
     if (teams.length===1){ const t=teams[0];                       // uncontested presence captures
       if (rl.owner!==t){ if (rl.capTeam!==t){ rl.capTeam=t; rl.cap=0; } rl.cap+=dt;
-        if (rl.cap>=5){ rl.owner=t; rl.capTeam=null; rl.cap=0; ring(rl.x,rl.y,teamCol(t),8,rl.r+40,.7); flash(rl.x,rl.y,40,.4,teamCol(t)); if (t==='player') floatText(rl.x,rl.y-rl.r-16,'RELAY CAPTURED',teamCol(t)); Audio2.place(); } }
+        if (rl.cap>=5){ if (rl.owner==='player') this.alert('relay','RELAY LOST',rl.x,rl.y,8); rl.owner=t; rl.capTeam=null; rl.cap=0; ring(rl.x,rl.y,teamCol(t),8,rl.r+40,.7); flash(rl.x,rl.y,40,.4,teamCol(t)); if (t==='player') floatText(rl.x,rl.y-rl.r-16,'RELAY CAPTURED',teamCol(t)); Audio2.place(); } }
       else { rl.capTeam=null; rl.cap=0; } }
     else rl.capTeam=null;                                          // contested or empty: freeze
     if (rl.owner){ this.addScrap(rl.owner, 16*dt); this.addParts(rl.owner, 5*dt);   // holder income — strong enough to snowball & break stalemates
@@ -1481,6 +1516,7 @@ function render(){ ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.restore();
   for (const b of G.buildings){ if (!onScreen(b.x,b.y)) continue; if (b.team!=='player'&&!visible(b.x,b.y)) continue; b.draw(); }
   for (const u of G.units){ if (!onScreen(u.x,u.y)) continue; if (u.team!=='player'&&!visible(u.x,u.y)) continue; u.draw(); }
+  ctx.font='800 '+Math.round(10/Math.min(1,cam.z))+'px system-ui,sans-serif'; ctx.textAlign='center'; ctx.fillStyle='rgba(210,245,255,.85)'; for (const u of G.units) if (u.grp&&u.team==='player'&&onScreen(u.x,u.y)) ctx.fillText(u.grp,u.x+u.r+5,u.y+u.r+7);   // control-group number
   for (const p of G.projectiles) if (onScreen(p.x,p.y,220) && (p.team==='player' || inSight(p.x,p.y) || (p.kind==='lob'&&inSight(p.tx,p.ty)))) p.draw();
   drawEffects(); drawParts(); drawTexts(); drawGhost(); if (G.cfg.fog) drawFog(); ctx.restore();
   postFX();
@@ -1496,6 +1532,7 @@ function drawMinimap(){ const mw=Math.round(Math.min(196, W*0.34)), mh=Math.roun
   for (const rl of G.relays){ ctx.fillStyle=rl.owner?teamCol(rl.owner):'#9fb2c9'; ctx.fillRect(mx+rl.x*sx-3,my+rl.y*sy-3,6,6); }
   for (const u of G.units){ if (u.team==='player'){ ctx.fillStyle=COL.player; ctx.fillRect(mx+u.x*sx-1,my+u.y*sy-1,2.4,2.4); } else if (visible(u.x,u.y)){ ctx.fillStyle=teamCol(u.team); ctx.fillRect(mx+u.x*sx-1,my+u.y*sy-1,2.4,2.4); } }
   for (const b of G.buildings){ if (b.team!=='player'&&!visible(b.x,b.y)) continue; ctx.fillStyle=teamCol(b.team); ctx.fillRect(mx+b.x*sx-2.5,my+b.y*sy-2.5,5,5); }
+  for (const p of G.pings){ const t=G.time-p.at; if (t>5) continue; const q=(t*1.6)%1; ctx.strokeStyle=p.gold?COL.gold:COL.enemy; ctx.lineWidth=2; ctx.globalAlpha=1-q; ctx.beginPath(); ctx.arc(mx+p.x*sx,my+p.y*sy,3+q*13,0,TAU); ctx.stroke(); ctx.globalAlpha=1; }
   ctx.strokeStyle='rgba(255,255,255,.8)'; ctx.lineWidth=1.5; ctx.strokeRect(mx+cam.x*sx,my+cam.y*sy,VW*sx,VH*sy);
   ctx.strokeStyle='rgba(63,233,255,.35)'; ctx.lineWidth=1; ctx.strokeRect(mx,my,mw,mh); }
 function updateCam(dt){ if (!G||G.over) return; if (Math.abs(cam.zt-cam.z)>0.002) setZoom(lerp(cam.z,cam.zt,1-Math.exp(-dt*14))); const sp=820*dt/cam.z; let dx=0,dy=0;
@@ -1510,7 +1547,14 @@ const buildBtns=[...document.querySelectorAll('.btn[data-build]')], structBtns=[
 const abilBtns=[...document.querySelectorAll('.abtn[data-abil]')];
 const costs=UNIT_COST;
 function ccSelected(){ for (const e of G.selected) if (e.kind==='cc'&&e.team==='player') return true; return false; }
-function syncHUD(){ elRes.textContent=Math.round(G.res.player); elPrt.textContent=Math.round(G.parts.player);
+const elGroups=document.getElementById('groups'), elAlert=document.getElementById('alert'), elAlertMsg=document.getElementById('alertmsg'); let _grpKey='';
+elGroups.addEventListener('click',e=>{ const c=e.target.closest('.gchip'); if (c&&G&&appState==='playing') G.pickGroup(+c.dataset.g); });
+elAlert.addEventListener('click',()=>{ if (G&&appState==='playing'&&!G.over) G.jumpAlert(); });
+function syncGroups(){ const n={}, on={}; for (const L of [G.units,G.buildings]) for (const u of L) if (u.grp&&u.team==='player'&&!u.dead){ n[u.grp]=(n[u.grp]||0)+1; if (G.selected.has(u)) on[u.grp]=(on[u.grp]||0)+1; }
+  const ks=Object.keys(n), key=ks.map(k=>k+':'+n[k]+(on[k]===n[k]?'*':'')).join(); if (key===_grpKey) return; _grpKey=key;
+  elGroups.replaceChildren(...ks.map(k=>{ const c=document.createElement('div'), b=document.createElement('b'); c.className='gchip'+(on[k]===n[k]?' on':''); c.dataset.g=k; b.textContent=k; c.append(b,''+n[k]); return c; })); }
+function syncAlert(){ const b=G.banner, live=!!b&&G.time<b.until&&!G.over; elAlert.classList.toggle('hidden',!live); if (live&&elAlertMsg.textContent!==b.msg) elAlertMsg.textContent=b.msg; if (live) elAlert.classList.toggle('gold',!!b.gold); }
+function syncHUD(){ syncGroups(); syncAlert();  elRes.textContent=Math.round(G.res.player); elPrt.textContent=Math.round(G.parts.player);
   const pop=G.pop('player'), cap=G.popCap('player'); elU.textContent=pop+' / '+cap; elU.style.color=pop>=cap?'#ff476e':'';
   elE.textContent=G.units.filter(u=>u.team!=='player').length;
   const full=pop>=cap;
@@ -1608,6 +1652,15 @@ function renderMenuBackdrop(){ ctx.setTransform(DPR,0,0,DPR,0,0); const bg=ctx.c
 const mouse=e=>({x:e.clientX,y:e.clientY});
 const inMinimap=(sx,sy)=>sx>=mmRect.x&&sx<=mmRect.x+mmRect.w&&sy>=mmRect.y&&sy<=mmRect.y+mmRect.h;
 function jumpFromMinimap(sx,sy){ const wx=(sx-mmRect.x)/mmRect.w*WORLD_W, wy=(sy-mmRect.y)/mmRect.h*WORLD_H; lookAt(wx,wy); }
+// Turn one click into ranks facing the way the group travels: siege at the back, everyone with a slot of their own.
+function formation(us,x,y){ const out=new Map(); if (us.length<2){ for (const u of us) out.set(u,[x,y]); return out; }
+  let mx=0,my=0; for (const u of us){ mx+=u.x/us.length; my+=u.y/us.length; }
+  const a=dist(mx,my,x,y)<60?us[0].angle:Math.atan2(y-my,x-mx), fx=Math.cos(a), fy=Math.sin(a), GAP=46, cols=Math.max(2,Math.ceil(Math.sqrt(us.length*1.7)));
+  const order=[...us].sort((p,q)=>(p.cls==='siege')-(q.cls==='siege') || (q.x-p.x)*fx+(q.y-p.y)*fy);                       // closest to the goal goes in front
+  for (let r=0;r*cols<order.length;r++){ const row=order.slice(r*cols,(r+1)*cols).sort((p,q)=>(q.x-p.x)*fy-(q.y-p.y)*fx);     // left stays left: no crossing over
+    row.forEach((u,i)=>{ const s=(i-(row.length-1)/2)*GAP, b=r*GAP, sx=clamp(x-fy*s-fx*b,20,WORLD_W-20), sy=clamp(y+fx*s-fy*b,20,WORLD_H-20);
+      out.set(u,G.grid.free(...G.grid.cellOf(sx,sy))&&G.grid.sight(x,y,sx,sy)?[sx,sy]:[x,y]); }); }                              // no slot behind a wall
+  return out; }
 let down=false, downPos=null, moved=false, panMM=false;
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{ e.preventDefault(); if (appState!=='playing'||!G) return; const px=e.deltaMode===1?e.deltaY*16:e.deltaY; zoomBy(Math.exp(-clamp(px,-120,120)*(e.ctrlKey?0.01:0.0022)),e.clientX,e.clientY); },{passive:false});
@@ -1626,15 +1679,15 @@ canvas.addEventListener('mousedown',e=>{ if (document.activeElement && document.
   } else if (e.button===2){ e.preventDefault();
     if (G.aiming){ G.aiming=null; return; }
     if (G.placing){ G.placing=null; return; }
-    if (inMinimap(m.x,m.y)||!G.selected.size||G.over) return; const w=s2w(m.x,m.y);
-    const foe=pickEnemy(w.x,w.y), clutter=pickClutter(w.x,w.y), ally=pickDamagedAlly(w.x,w.y);
+    if (!G.selected.size||G.over) return; const mm=inMinimap(m.x,m.y), w=mm?{x:(m.x-mmRect.x)/mmRect.w*WORLD_W,y:(m.y-mmRect.y)/mmRect.h*WORLD_H}:s2w(m.x,m.y);
+    const foe=mm?null:pickEnemy(w.x,w.y), clutter=mm?null:pickClutter(w.x,w.y), ally=mm?null:pickDamagedAlly(w.x,w.y), slots=formation([...G.selected].filter(u=>u instanceof CombatUnit),w.x,w.y);
     let rallied=false;
     for (const u of G.selected){
       if (u.kind==='cc' && u.team==='player'){ u.rally={x:w.x,y:w.y}; rallied=true; }   // set gather point for produced units
       else if (u instanceof Scavenger){ if (clutter){ u.clearTarget=clutter; u.repairTarget=null; u.manual=true; u.prog=0; u.moveTo(clutter.x,clutter.y,true); }
         else if (ally){ u.repairTarget=ally; u.clearTarget=null; u.manual=true; u.moveTo(ally.x,ally.y,true); }
         else { u.clearTarget=null; u.repairTarget=null; u.moveTo(w.x,w.y,true); } }
-      else if (u instanceof CombatUnit){ if (foe){ u.breakOff=false; u.attackTarget=foe; u.target=foe; u.moveTo(foe.x,foe.y,true); } else u.orderMove(w.x,w.y); }
+      else if (u instanceof CombatUnit){ if (foe){ u.breakOff=false; u.attackTarget=foe; u.target=foe; u.moveTo(foe.x,foe.y,true); } else u.orderMove(...slots.get(u)); }
       else if (u instanceof Harvester){ u.moveTo(w.x,w.y,true); u.state='seek'; u.node=null; }
     }
     if (rallied) floatText(w.x,w.y-10,'RALLY',COL.player); else if (tut.active) tut.f.moved=true;
@@ -1665,15 +1718,17 @@ elBoost.addEventListener('click',()=>{ if (G.queue.length && G.parts.player>0) G
 window.addEventListener('keydown',e=>{
   // never let Space/Enter activate a focused button (that could reset the game); drop button focus on any key
   if (document.activeElement && document.activeElement.tagName==='BUTTON') document.activeElement.blur();
-  if (e.key===' ' || e.key==='Enter'){ e.preventDefault(); return; }
-  const k=e.key.toLowerCase();
+  if (e.key===' ' || e.key==='Enter'){ e.preventDefault(); if (e.key===' ' && appState==='playing' && G && !G.over) G.jumpAlert(); return; }
+  const k=e.key.toLowerCase(), mod=e.ctrlKey||e.metaKey||e.altKey, dg=/^(?:Digit|Numpad)([1-9])$/.exec(e.code||'');   // by key position: a Slovak or French layout has no plain digits on that row
+  if (mod && !dg) return;                                                                                                       // Ctrl+R is a reload, not a Raider
   if (k==='p'){ togglePause(); return; }
   if (k==='escape'){ const help=document.getElementById('help'); if (!help.classList.contains('hidden')){ help.classList.add('hidden'); return; } if (appState==='settings'){ setState('menu'); return; } if (appState==='paused'){ setState('playing'); return; } }
   if (appState!=='playing' || !G) return;
+  if (dg){ e.preventDefault(); if (e.repeat) return; if (mod) G.setGroup(+dg[1]); else if (e.shiftKey) G.setGroup(+dg[1],true); else G.pickGroup(+dg[1]); return; }
   keys.add(e.key); if (e.key.startsWith('Arrow')) e.preventDefault();
   if (k==='h') G.buildPlayer('harvester'); else if (k==='t') G.buildPlayer('tank'); else if (k==='r') G.buildPlayer('raider'); else if (k==='a') G.buildPlayer('artillery'); else if (k==='s') G.buildPlayer('scavenger');
-  else if (k==='1') G.beginPlace('turret'); else if (k==='2') G.beginPlace('silo'); else if (k==='f') G.beginPlace('foundry');
-  else if (k==='3') G.buyUpgrade('player','range'); else if (k==='4') G.buyUpgrade('player','armor'); else if (k==='5') G.buyUpgrade('player','power');
+  else if (k==='x') G.beginPlace('turret'); else if (k==='c') G.beginPlace('silo'); else if (k==='f') G.beginPlace('foundry');
+  else if (k==='u') G.buyUpgrade('player','range'); else if (k==='i') G.buyUpgrade('player','armor'); else if (k==='o') G.buyUpgrade('player','power');
   else if (k==='b'){ if (G.queue.length && G.parts.player>0) G.boost=!G.boost; }
   else if (k==='+'||k==='=') zoomBy(1.2,W/2,H/2); else if (k==='-') zoomBy(1/1.2,W/2,H/2);
   else if (k==='q') G.armAbility('barrage'); else if (k==='w') G.armAbility('repair'); else if (k==='e') G.armAbility('scan');
@@ -1740,7 +1795,7 @@ document.getElementById('btnHelpClose').addEventListener('click',e=>{ document.g
 
 // ---------- main loop ----------
 resize(); setState('menu'); let last=performance.now();
-function loop(now){ const raw=Math.min(0.04,(now-last)/1000); last=now;
+function loop(now){ const raw=clamp((now-last)/1000,0,0.04); last=now;   // never negative: a timestamp from the past must not run the sim backwards
   try {
     if (appState==='playing' && G){
       if (G.over){ G.finale-=raw; G.update(raw*0.45); const f=G.finaleAt; if (f){ const k=Math.min(1,raw*3.2); lookAt(lerp(cam.x+VW/2,f.x,k),lerp(cam.y+VH/2,f.y,k)); } if (G.finale<=0) G.showResult(); }
